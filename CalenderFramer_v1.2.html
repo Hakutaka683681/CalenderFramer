@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CalenderFramer v1.1 - 写真カレンダー制作スタジオ</title>
+  <title>CalenderFramer v1.2 - 写真カレンダー制作スタジオ</title>
   <style>
     /* ==========================================================================
        1. デザインシステム変数 & ベーススタイル
@@ -267,6 +267,53 @@
     .segmented button:disabled {
       opacity: 0.45;
       cursor: not-allowed;
+    }
+
+    .segmented-grid-2x2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px;
+      width: 100%;
+      padding: 3px;
+    }
+    .segmented-grid-2x2 button {
+      padding: 7px 6px;
+      font-size: 11px;
+    }
+
+    .radio-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      width: 100%;
+    }
+    .radio-option {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s, color 0.14s;
+    }
+    .radio-option:hover {
+      border-color: #64748b;
+      color: var(--text-primary);
+    }
+    .radio-option.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text-primary);
+    }
+    .radio-option input[type="radio"] {
+      accent-color: var(--accent);
+      margin: 0;
+      cursor: pointer;
     }
 
     .input, .select {
@@ -876,7 +923,7 @@
         <div class="brand">
           <div class="brand-icon">CF</div>
           <span>CalenderFramer</span>
-          <span class="version-badge">v1.1</span>
+          <span class="version-badge">v1.2</span>
         </div>
         <div class="toolbar-divider"></div>
         <label class="toolbar-group toolbar-group-fixed" style="gap:6px;">
@@ -989,7 +1036,7 @@
       /* ========================================================================
        * 1. 定数・プリセット定義 & 共通サニタイザ
        * ======================================================================== */
-      const APP_VERSION = '1.1';
+      const APP_VERSION = '1.2';
       const MAX_CANVAS_DIM = 8192;
       const MAX_CANVAS_PIXELS = 50000000;
       const PREVIEW_MAX_EDGE_PX = 1600;
@@ -1045,10 +1092,10 @@
       };
 
       const LAYOUT_TEMPLATES = [
-        { id: 'photo-top', label: '写真上・カレンダー下（標準）' },
-        { id: 'photo-left', label: '写真左・カレンダー右（横長向け）' },
-        { id: 'photo-bottom', label: 'カレンダー上・写真下' },
-        { id: 'full-bleed-top', label: '写真上フチなし（余白ゼロ）' }
+        { id: 'photo-top', btnId: 'btnTplPhotoTop', label: '写真上・カレンダー下' },
+        { id: 'photo-bottom', btnId: 'btnTplPhotoBottom', label: '写真下・カレンダー上' },
+        { id: 'photo-right', btnId: 'btnTplPhotoRight', label: 'カレンダー左・写真右' },
+        { id: 'photo-left', btnId: 'btnTplPhotoLeft', label: '写真左・カレンダー右' }
       ];
 
       const BG_SWATCHES = ['#FFFFFF', '#FAF8F5', '#F1F5F9', '#1E293B', '#0F172A'];
@@ -1230,35 +1277,61 @@
 
           const ratio = PhotoTransformMath.clamp(layoutConfig.photoRatio, 0.35, 0.78);
           const gap = Math.max(2, Math.min(6, Math.min(W, H) * 0.025));
+          const borderless = Boolean(layoutConfig.photoBorderless);
+          const tpl = layoutConfig.templateId;
 
           let photoFrame;
           let calendarArea;
 
-          if (layoutConfig.templateId === 'photo-left') {
-            const pW = (innerW - gap) * ratio;
-            const cW = innerW - gap - pW;
-            photoFrame = { x: innerX, y: innerY, w: pW, h: innerH };
-            calendarArea = { x: innerX + pW + gap, y: innerY, w: cW, h: innerH };
-          } else if (layoutConfig.templateId === 'photo-bottom') {
-            const pH = (innerH - gap) * ratio;
-            const cH = innerH - gap - pH;
-            calendarArea = { x: innerX, y: innerY, w: innerW, h: cH };
-            photoFrame = { x: innerX, y: innerY + cH + gap, w: innerW, h: pH };
-          } else if (layoutConfig.templateId === 'full-bleed-top') {
-            const pH = Math.max(10, (H - margin - gap) * ratio);
-            const cH = Math.max(10, H - margin - pH - gap);
-            photoFrame = { x: 0, y: 0, w: W, h: pH };
-            calendarArea = { x: innerX, y: pH + gap, w: innerW, h: cH };
-          } else if (W > H * 1.25 && layoutConfig.templateId !== 'photo-top') {
-            const pW = (innerW - gap) * ratio;
-            const cW = innerW - gap - pW;
-            photoFrame = { x: innerX, y: innerY, w: pW, h: innerH };
-            calendarArea = { x: innerX + pW + gap, y: innerY, w: cW, h: innerH };
+          if (tpl === 'photo-bottom') {
+            if (borderless) {
+              const pH = Math.max(10, (H - margin - gap) * ratio);
+              const cH = Math.max(10, H - margin - pH - gap);
+              calendarArea = { x: innerX, y: margin, w: innerW, h: cH };
+              photoFrame = { x: 0, y: H - pH, w: W, h: pH };
+            } else {
+              const pH = (innerH - gap) * ratio;
+              const cH = innerH - gap - pH;
+              calendarArea = { x: innerX, y: innerY, w: innerW, h: cH };
+              photoFrame = { x: innerX, y: innerY + cH + gap, w: innerW, h: pH };
+            }
+          } else if (tpl === 'photo-left') {
+            if (borderless) {
+              const pW = Math.max(10, (W - margin - gap) * ratio);
+              const cW = Math.max(10, W - margin - pW - gap);
+              photoFrame = { x: 0, y: 0, w: pW, h: H };
+              calendarArea = { x: pW + gap, y: innerY, w: cW, h: innerH };
+            } else {
+              const pW = (innerW - gap) * ratio;
+              const cW = innerW - gap - pW;
+              photoFrame = { x: innerX, y: innerY, w: pW, h: innerH };
+              calendarArea = { x: innerX + pW + gap, y: innerY, w: cW, h: innerH };
+            }
+          } else if (tpl === 'photo-right') {
+            if (borderless) {
+              const pW = Math.max(10, (W - margin - gap) * ratio);
+              const cW = Math.max(10, W - margin - pW - gap);
+              calendarArea = { x: margin, y: innerY, w: cW, h: innerH };
+              photoFrame = { x: W - pW, y: 0, w: pW, h: H };
+            } else {
+              const pW = (innerW - gap) * ratio;
+              const cW = innerW - gap - pW;
+              calendarArea = { x: innerX, y: innerY, w: cW, h: innerH };
+              photoFrame = { x: innerX + cW + gap, y: innerY, w: pW, h: innerH };
+            }
           } else {
-            const pH = (innerH - gap) * ratio;
-            const cH = innerH - gap - pH;
-            photoFrame = { x: innerX, y: innerY, w: innerW, h: pH };
-            calendarArea = { x: innerX, y: innerY + pH + gap, w: innerW, h: cH };
+            // photo-top (既定)
+            if (borderless) {
+              const pH = Math.max(10, (H - margin - gap) * ratio);
+              const cH = Math.max(10, H - margin - pH - gap);
+              photoFrame = { x: 0, y: 0, w: W, h: pH };
+              calendarArea = { x: innerX, y: pH + gap, w: innerW, h: cH };
+            } else {
+              const pH = (innerH - gap) * ratio;
+              const cH = innerH - gap - pH;
+              photoFrame = { x: innerX, y: innerY, w: innerW, h: pH };
+              calendarArea = { x: innerX, y: innerY + pH + gap, w: innerW, h: cH };
+            }
           }
 
           // カレンダーブロック分割数の決定 (1m=1x1, 2m/3mは領域比から最良のグリッドを選択)
@@ -2225,6 +2298,7 @@
         },
         layout: {
           templateId: 'photo-top',
+          photoBorderless: false,
           photoRatio: 0.56,
           marginMm: 10,
           showSeparators: true
@@ -3388,9 +3462,27 @@
           body.innerHTML = `
             <div class="field-group">
               <div class="field-label"><span>配置テンプレート</span></div>
-              <select id="selTemplate" class="select">
-                ${LAYOUT_TEMPLATES.map((t) => `<option value="${t.id}" ${t.id === lay.templateId ? 'selected' : ''}>${t.label}</option>`).join('')}
-              </select>
+              <div class="segmented segmented-grid-2x2" role="group" aria-label="配置テンプレート">
+                ${LAYOUT_TEMPLATES.map((t) => {
+                  const active = t.id === lay.templateId;
+                  return `<button type="button" id="${t.btnId}" data-tpl="${t.id}" class="${active ? 'active' : ''}" aria-pressed="${active ? 'true' : 'false'}">${t.label}</button>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="field-label"><span>写真のフチ設定</span></div>
+              <div class="radio-group" role="radiogroup" aria-label="写真のフチ設定">
+                <label class="radio-option ${!lay.photoBorderless ? 'active' : ''}">
+                  <input id="radBordered" type="radio" name="photoBorderless" value="false" ${!lay.photoBorderless ? 'checked' : ''} />
+                  <span>フチあり</span>
+                </label>
+                <label class="radio-option ${lay.photoBorderless ? 'active' : ''}">
+                  <input id="radBorderless" type="radio" name="photoBorderless" value="true" ${lay.photoBorderless ? 'checked' : ''} />
+                  <span>フチなし</span>
+                </label>
+              </div>
+              <span class="field-hint">${lay.photoBorderless ? '選択中の配置方向に合わせ、写真枠が用紙端まで隙間なく配置されます。' : '用紙外周の余白内に写真枠とカレンダーを配置します。'}</span>
             </div>
 
             <div class="field-group">
@@ -3401,6 +3493,7 @@
             <div class="field-group">
               <div class="field-label"><span>外周余白</span><span id="valMarginMm">${lay.marginMm} mm</span></div>
               <input id="inpMarginMm" type="range" class="range-input" min="4" max="24" step="1" value="${lay.marginMm}" />
+              ${lay.photoBorderless ? '<span class="field-hint">※フチなし時はカレンダー側の余白として適用されます</span>' : ''}
             </div>
 
             <label class="checkbox-row">
@@ -3413,7 +3506,14 @@
             </div>
           `;
 
-          body.querySelector('#selTemplate').addEventListener('change', (e) => Store.updateLayout({ templateId: e.target.value }));
+          body.querySelectorAll('button[data-tpl]').forEach((btn) => {
+            btn.addEventListener('click', () => Store.updateLayout({ templateId: btn.dataset.tpl }));
+          });
+          body.querySelectorAll('input[name="photoBorderless"]').forEach((rad) => {
+            rad.addEventListener('change', (e) => {
+              Store.updateLayout({ photoBorderless: e.target.value === 'true' });
+            });
+          });
           const prInp = body.querySelector('#inpPhotoRatio');
           prInp.addEventListener('input', (e) => {
             const val = Number(e.target.value);
@@ -3602,6 +3702,9 @@
           assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
           assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
           assert('escapeHtml sanitizes tags & quotes', escapeHtml('<b>"A"&\'</b>') === '&lt;b&gt;&quot;A&quot;&amp;&#39;&lt;/b&gt;');
+          assert('APP_VERSION is 1.2', APP_VERSION === '1.2');
+          assert('Default templateId is photo-top', Store.state.layout.templateId === 'photo-top');
+          assert('Default photoBorderless is false', Store.state.layout.photoBorderless === false);
           assert('All presets have Japanese shortLabel', Object.values(CANVAS_PRESETS).every((p) => typeof p.shortLabel === 'string' && p.shortLabel.length > 0));
           assert('Default showSeparators is true', Store.state.layout.showSeparators === true);
 
@@ -3625,24 +3728,43 @@
           });
           assert('Custom weekday monday rotation & fallback', customMon[0] === 'MonC' && customMon[1] === '火' && customMon[6] === 'SunC');
 
-          // 4. LayoutEngine (3方式 × 用紙 × 全4テンプレート が枠内に収まる)
-          for (const tpl of ['photo-top', 'photo-left', 'photo-bottom', 'full-bleed-top']) {
-            for (const m of ['1m', '2m', '3m']) {
-              for (const pId of ['l-size', 'a4', 'cd-square']) {
-                const p = CANVAS_PRESETS[pId];
-                const geom = LayoutEngine.computeSheetLayout(
-                  { ...Store.state.canvas, presetId: pId, widthMm: p.widthMm, heightMm: p.heightMm },
-                  { ...Store.state.layout, templateId: tpl },
-                  m,
-                  CalendarGenerator.getMonthsForSheet(m, 0)
-                );
-                assert(`Layout ${tpl} ${m} ${pId} photoFrame positive`, geom.photoFrame.w > 0 && geom.photoFrame.h > 0);
-                for (const blk of geom.blocks) {
-                  assert(`Layout ${tpl} ${m} ${pId} block in bounds`, blk.x >= 0 && blk.y >= 0 && blk.x + blk.w <= p.widthMm + 0.01 && blk.y + blk.h <= p.heightMm + 0.01);
+          // 4. LayoutEngine (4方向 × フチあり/なし × 3方式 × 3用紙 = 72パターン + 横長時の方向維持)
+          for (const tpl of ['photo-top', 'photo-bottom', 'photo-left', 'photo-right']) {
+            for (const borderless of [false, true]) {
+              for (const m of ['1m', '2m', '3m']) {
+                for (const pId of ['l-size', 'a4', 'cd-square']) {
+                  const p = CANVAS_PRESETS[pId];
+                  const geom = LayoutEngine.computeSheetLayout(
+                    { ...Store.state.canvas, presetId: pId, widthMm: p.widthMm, heightMm: p.heightMm },
+                    { ...Store.state.layout, templateId: tpl, photoBorderless: borderless },
+                    m,
+                    CalendarGenerator.getMonthsForSheet(m, 0)
+                  );
+                  const pf = geom.photoFrame;
+                  const ca = geom.calendarArea;
+                  assert(`Layout ${tpl} b=${borderless} ${m} ${pId} photoFrame in bounds`, pf.w > 0 && pf.h > 0 && pf.x >= -0.001 && pf.y >= -0.001 && pf.x + pf.w <= p.widthMm + 0.01 && pf.y + pf.h <= p.heightMm + 0.01);
+                  const noOverlap = pf.x + pf.w <= ca.x + 0.01 || ca.x + ca.w <= pf.x + 0.01 || pf.y + pf.h <= ca.y + 0.01 || ca.y + ca.h <= pf.y + 0.01;
+                  assert(`Layout ${tpl} b=${borderless} ${m} ${pId} no overlap`, noOverlap);
+                  if (borderless) {
+                    if (tpl === 'photo-top') assert(`Borderless photo-top edges`, Math.abs(pf.x) < 1e-6 && Math.abs(pf.y) < 1e-6 && Math.abs(pf.w - p.widthMm) < 1e-6);
+                    if (tpl === 'photo-bottom') assert(`Borderless photo-bottom edges`, Math.abs(pf.x) < 1e-6 && Math.abs(pf.y + pf.h - p.heightMm) < 1e-6 && Math.abs(pf.w - p.widthMm) < 1e-6);
+                    if (tpl === 'photo-left') assert(`Borderless photo-left edges`, Math.abs(pf.x) < 1e-6 && Math.abs(pf.y) < 1e-6 && Math.abs(pf.h - p.heightMm) < 1e-6);
+                    if (tpl === 'photo-right') assert(`Borderless photo-right edges`, Math.abs(pf.x + pf.w - p.widthMm) < 1e-6 && Math.abs(pf.y) < 1e-6 && Math.abs(pf.h - p.heightMm) < 1e-6);
+                  }
+                  for (const blk of geom.blocks) {
+                    assert(`Layout ${tpl} b=${borderless} ${m} ${pId} block in bounds`, blk.x >= 0 && blk.y >= 0 && blk.x + blk.w <= p.widthMm + 0.01 && blk.y + blk.h <= p.heightMm + 0.01);
+                  }
                 }
               }
             }
           }
+          const landTop = LayoutEngine.computeSheetLayout(
+            { ...Store.state.canvas, widthMm: 297, heightMm: 210, orientation: 'landscape' },
+            { ...Store.state.layout, templateId: 'photo-top', photoBorderless: true },
+            '1m',
+            [1]
+          );
+          assert('Landscape photo-top stays vertical top-bottom', landTop.photoFrame.y < landTop.calendarArea.y && Math.abs(landTop.photoFrame.w - 297) < 1e-6);
 
           // 5. PhotoTransformMath (Cover/Contain, ゼロ除算ガード, effectiveDpi)
           const containPlace = PhotoTransformMath.computePlacement({ x: 0, y: 0, w: 100, h: 100 }, 2000, 1000, { fitMode: 'contain', zoom: 1, offsetX: 0, offsetY: 0 });
