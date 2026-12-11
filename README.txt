@@ -1,4 +1,4 @@
-CalenderFramer v1.2
+CalenderFramer v1.3
 ================================================================================
 
 ■ 概要
@@ -36,20 +36,21 @@ CalenderFramer は、自身が撮影した写真を使ってオリジナルカ�
 5. JPG / PDF 出力機能
    - JPG 出力：単体シート出力（.jpg）および全シート一括出力（.zip）
    - PDF 出力：物理サイズ（mm）準拠の単ページ・マルチページ PDF
-     （オンライン時は写真＝高DPI画像・文字＝ベクターのハイブリッドPDF、
-       オフライン時は内蔵PDFエンジンへ自動フォールバック）
+     （外部ライブラリ不要の内蔵ハイブリッドレイヤーPDFエンジンにより、オフラインでも
+       写真＝高DPI画像・文字＝高精細ロスレス・罫線＝ベクターで文字欠落なく出力）
 
 ■ 動作環境
 - Google Chrome（最新版推奨）
 
 ■ 利用方法
 - GitHub Pages で公開した URL を Google Chrome で開くか、
-  本フォルダの「CalenderFramer_v1.2.html」を Google Chrome で直接開いてご利用ください。
+  本フォルダの「CalenderFramer_v1.3.html」を Google Chrome で直接開いてご利用ください。
 - 上部の「◀ / ▶」ボタンや左右矢印キー（← / →）でシートを切り替えられます。
 - 写真を読み込み、用紙サイズ・方式・表記・レイアウトを調整したあと、
   右上の「書き出し (JPG / PDF)」からファイルとして保存できます。
 
 ■ ファイル構成
-- index.html               : GitHub Pages 公開用ファイル（v1.2 同期版）
-- CalenderFramer_v1.2.html : アプリ本体（単一HTMLファイル）
+- index.html               : GitHub Pages 公開用ファイル（v1.3 同期版）
+- CalenderFramer_v1.3.html : アプリ本体（単一HTMLファイル）
+- CHANGELOG.txt            : 簡潔な更新履歴サマリー
 - README.txt               : 本ファイル
