@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CalenderFramer v1.0 - 写真カレンダー制作スタジオ</title>
+  <title>CalenderFramer v1.1 - 写真カレンダー制作スタジオ</title>
   <style>
     /* ==========================================================================
        1. デザインシステム変数 & ベーススタイル
@@ -307,7 +307,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
       min-width: 0;
-      max-width: 280px;
+      max-width: 240px;
     }
 
     .badge {
@@ -558,6 +558,12 @@
       position: absolute;
       overflow: hidden;
       background: rgba(148, 163, 184, 0.12);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .photo-frame-box.has-photo {
+      background: transparent;
     }
     .photo-frame-box.interactive {
       cursor: grab;
@@ -870,7 +876,7 @@
         <div class="brand">
           <div class="brand-icon">CF</div>
           <span>CalenderFramer</span>
-          <span class="version-badge">v1.0</span>
+          <span class="version-badge">v1.1</span>
         </div>
         <div class="toolbar-divider"></div>
         <label class="toolbar-group toolbar-group-fixed" style="gap:6px;">
@@ -917,7 +923,11 @@
       <section class="center-pane">
         <div class="stage-topbar">
           <div class="toolbar-group">
-            <strong id="stageSheetTitle" style="font-size:13px;">シート 1 / 12</strong>
+            <div class="toolbar-group" style="gap:4px;">
+              <button type="button" id="btnPrevSheet" class="icon-btn" title="前のシート (←)" aria-label="前のシート">◀</button>
+              <strong id="stageSheetTitle" style="font-size:13px;margin:0 4px;white-space:nowrap;">シート 1 / 12</strong>
+              <button type="button" id="btnNextSheet" class="icon-btn" title="次のシート (→)" aria-label="次のシート">▶</button>
+            </div>
             <span id="stageMonthsBadge" class="badge badge-neutral">1月</span>
             <span id="stageDpiBadge" class="badge badge-neutral">写真未設定</span>
           </div>
@@ -977,25 +987,34 @@
       'use strict';
 
       /* ========================================================================
-       * 1. 定数・プリセット定義
+       * 1. 定数・プリセット定義 & 共通サニタイザ
        * ======================================================================== */
-      const APP_VERSION = '1.0';
+      const APP_VERSION = '1.1';
       const MAX_CANVAS_DIM = 8192;
       const MAX_CANVAS_PIXELS = 50000000;
       const PREVIEW_MAX_EDGE_PX = 1600;
       const MIN_MM = 20;
       const MAX_MM = 1000;
 
-      /** @type {Record<string, { id: string, label: string, widthMm: number, heightMm: number }>} */
+      /** HTML特殊文字を安全にエスケープする (V1-BUG-05) */
+      const escapeHtml = (str) =>
+        String(str ?? '').replace(/[&<>"']/g, (ch) => (
+          ch === '&' ? '&amp;' :
+          ch === '<' ? '&lt;' :
+          ch === '>' ? '&gt;' :
+          ch === '"' ? '&quot;' : '&#39;'
+        ));
+
+      /** @type {Record<string, { id: string, shortLabel: string, label: string, widthMm: number, heightMm: number }>} */
       const CANVAS_PRESETS = {
-        a4: { id: 'a4', label: 'A4 (210 × 297 mm)', widthMm: 210, heightMm: 297 },
-        a3: { id: 'a3', label: 'A3 (297 × 420 mm)', widthMm: 297, heightMm: 420 },
-        b5: { id: 'b5', label: 'B5 (182 × 257 mm)', widthMm: 182, heightMm: 257 },
-        postcard: { id: 'postcard', label: 'ハガキ (100 × 148 mm)', widthMm: 100, heightMm: 148 },
-        'l-size': { id: 'l-size', label: 'L判 (89 × 127 mm)', widthMm: 89, heightMm: 127 },
-        '2l-size': { id: '2l-size', label: '2L判 (127 × 178 mm)', widthMm: 127, heightMm: 178 },
-        'cd-square': { id: 'cd-square', label: '卓上CD正方形 (120 × 120 mm)', widthMm: 120, heightMm: 120 },
-        custom: { id: 'custom', label: 'カスタムサイズ', widthMm: 210, heightMm: 297 }
+        a4: { id: 'a4', shortLabel: 'A4', label: 'A4 (210 × 297 mm)', widthMm: 210, heightMm: 297 },
+        a3: { id: 'a3', shortLabel: 'A3', label: 'A3 (297 × 420 mm)', widthMm: 297, heightMm: 420 },
+        b5: { id: 'b5', shortLabel: 'B5', label: 'B5 (182 × 257 mm)', widthMm: 182, heightMm: 257 },
+        postcard: { id: 'postcard', shortLabel: 'ハガキ', label: 'ハガキ (100 × 148 mm)', widthMm: 100, heightMm: 148 },
+        'l-size': { id: 'l-size', shortLabel: 'L判', label: 'L判 (89 × 127 mm)', widthMm: 89, heightMm: 127 },
+        '2l-size': { id: '2l-size', shortLabel: '2L判', label: '2L判 (127 × 178 mm)', widthMm: 127, heightMm: 178 },
+        'cd-square': { id: 'cd-square', shortLabel: '卓上CD', label: '卓上CD正方形 (120 × 120 mm)', widthMm: 120, heightMm: 120 },
+        custom: { id: 'custom', shortLabel: 'カスタム', label: 'カスタムサイズ', widthMm: 210, heightMm: 297 }
       };
 
       const DPI_OPTIONS = [150, 300, 350];
@@ -1028,8 +1047,8 @@
       const LAYOUT_TEMPLATES = [
         { id: 'photo-top', label: '写真上・カレンダー下（標準）' },
         { id: 'photo-left', label: '写真左・カレンダー右（横長向け）' },
-        { id: 'photo-top-wide', label: '写真強調・ワイド枠' },
-        { id: 'minimal-margin', label: '全面余白少なめ（ミニマル）' }
+        { id: 'photo-bottom', label: 'カレンダー上・写真下' },
+        { id: 'full-bleed-top', label: '写真上フチなし（余白ゼロ）' }
       ];
 
       const BG_SWATCHES = ['#FFFFFF', '#FAF8F5', '#F1F5F9', '#1E293B', '#0F172A'];
@@ -1209,24 +1228,28 @@
           const innerW = Math.max(10, W - margin * 2);
           const innerH = Math.max(10, H - margin * 2);
 
-          let ratio = layoutConfig.photoRatio;
-          if (layoutConfig.templateId === 'photo-top-wide') {
-            ratio = Math.min(0.76, ratio + 0.08);
-          } else if (layoutConfig.templateId === 'minimal-margin') {
-            ratio = Math.min(0.74, ratio + 0.04);
-          }
-
+          const ratio = PhotoTransformMath.clamp(layoutConfig.photoRatio, 0.35, 0.78);
           const gap = Math.max(2, Math.min(6, Math.min(W, H) * 0.025));
-          const useSideBySide =
-            layoutConfig.templateId === 'photo-left' ||
-            (layoutConfig.templateId !== 'photo-top' &&
-              layoutConfig.templateId !== 'photo-top-wide' &&
-              W > H * 1.18);
 
           let photoFrame;
           let calendarArea;
 
-          if (useSideBySide) {
+          if (layoutConfig.templateId === 'photo-left') {
+            const pW = (innerW - gap) * ratio;
+            const cW = innerW - gap - pW;
+            photoFrame = { x: innerX, y: innerY, w: pW, h: innerH };
+            calendarArea = { x: innerX + pW + gap, y: innerY, w: cW, h: innerH };
+          } else if (layoutConfig.templateId === 'photo-bottom') {
+            const pH = (innerH - gap) * ratio;
+            const cH = innerH - gap - pH;
+            calendarArea = { x: innerX, y: innerY, w: innerW, h: cH };
+            photoFrame = { x: innerX, y: innerY + cH + gap, w: innerW, h: pH };
+          } else if (layoutConfig.templateId === 'full-bleed-top') {
+            const pH = Math.max(10, (H - margin - gap) * ratio);
+            const cH = Math.max(10, H - margin - pH - gap);
+            photoFrame = { x: 0, y: 0, w: W, h: pH };
+            calendarArea = { x: innerX, y: pH + gap, w: innerW, h: cH };
+          } else if (W > H * 1.25 && layoutConfig.templateId !== 'photo-top') {
             const pW = (innerW - gap) * ratio;
             const cW = innerW - gap - pW;
             photoFrame = { x: innerX, y: innerY, w: pW, h: innerH };
@@ -1283,9 +1306,10 @@
             const rowH = gridH / 6; // BUG-10: 常に固定6週スロット
 
             const cellMin = Math.min(colW, rowH);
-            const headerFontSizeMm = Math.max(2.2, Math.min(headerH * 0.62, blockW * 0.11));
-            const weekdayFontSizeMm = Math.max(1.5, Math.min(weekdayH * 0.56, colW * 0.42));
-            const dayFontSizeMm = Math.max(1.6, Math.min(cellMin * 0.48, rowH * 0.56));
+            const isCompact3m = count === 3;
+            const headerFontSizeMm = Math.max(2.2, Math.min(headerH * 0.64, blockW * (isCompact3m ? 0.125 : 0.11)));
+            const weekdayFontSizeMm = Math.max(1.5, Math.min(weekdayH * 0.58, colW * (isCompact3m ? 0.46 : 0.42)));
+            const dayFontSizeMm = Math.max(1.6, Math.min(cellMin * (isCompact3m ? 0.54 : 0.48), rowH * (isCompact3m ? 0.62 : 0.56)));
 
             return {
               month,
@@ -1413,7 +1437,7 @@
               drawSource = img;
             }
 
-            // プレビュー用縮小キャッシュ生成（長辺最大 1600px）
+            // プレビュー用縮小キャッシュ生成（長辺最大 1600px、PNG/WebPは透過を保持する: V1-BUG-03）
             const maxDim = Math.max(srcW, srcH);
             const scale = maxDim > PREVIEW_MAX_EDGE_PX ? PREVIEW_MAX_EDGE_PX / maxDim : 1;
             const prevW = Math.max(1, Math.round(srcW * scale));
@@ -1423,7 +1447,14 @@
             c.height = prevH;
             const ctx = c.getContext('2d');
             ctx.drawImage(drawSource, 0, 0, prevW, prevH);
-            const previewBlob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.88));
+            const isAlphaCapable =
+              file.type === 'image/png' ||
+              file.type === 'image/webp' ||
+              /\.(png|webp)$/i.test(file.name);
+            const previewMime = isAlphaCapable ? 'image/png' : 'image/jpeg';
+            const previewBlob = await new Promise((resolve) =>
+              c.toBlob(resolve, previewMime, isAlphaCapable ? undefined : 0.88)
+            );
             c.width = 0;
             c.height = 0;
             const previewUrl = previewBlob ? URL.createObjectURL(previewBlob) : originalUrl;
@@ -1991,12 +2022,20 @@
           const targets = scope === 'single' ? [state.sheets[sheetIndex]] : state.sheets;
           const { canvas: cfg, label, layout, year, mode } = state;
 
-          // ハイブリッドPDF（Q6案A）を試行し、オフライン等で失敗したらPurePdfBuilderへ安全フォールバック
+          // ハイブリッドPDF（Q6案A）の依存読込のみtry/catchし、ネットワーク/CDN障害時のみPurePdfBuilderへフォールバック (V1-BUG-09)
+          let deps = null;
+          let fallbackReason = '';
           try {
             onProgress(0, targets.length, 'PDFエンジン・日本語フォントを準備中...');
-            const { PDFLib, fontkit, regularBytes, boldBytes } = await FontAndPdfRuntime.loadHybridDependencies();
-            if (abortSignal?.aborted) throw new Error('キャンセルされました');
+            deps = await FontAndPdfRuntime.loadHybridDependencies();
+          } catch (loadErr) {
+            fallbackReason = loadErr?.message || 'PDFライブラリまたはフォントの読込に失敗';
+          }
 
+          if (abortSignal?.aborted) throw new Error('キャンセルされました');
+
+          if (deps) {
+            const { PDFLib, fontkit, regularBytes, boldBytes } = deps;
             const pdfDoc = await PDFLib.PDFDocument.create();
             pdfDoc.registerFontkit(fontkit);
             const fontReg = await pdfDoc.embedFont(regularBytes, { subset: true });
@@ -2123,31 +2162,30 @@
               `CalenderFramer_${year}_${mode}_${suffix}.pdf`
             );
             return { engine: 'hybrid-vector', count: targets.length };
-          } catch (hybridErr) {
-            if (abortSignal?.aborted) throw hybridErr;
-            // オフライン環境フォールバック: PurePdfBuilder
-            const pdfPages = [];
-            for (let i = 0; i < targets.length; i++) {
-              if (abortSignal?.aborted) throw new Error('キャンセルされました');
-              onProgress(i, targets.length, `内蔵PDFエンジン(フォールバック): シート ${i + 1} / ${targets.length}...`);
-              const rendered = await CanvasRenderer.renderSheetToJpegBytes(targets[i], state, 0.94);
-              pdfPages.push({
-                widthPt: Units.mmToPt(cfg.widthMm),
-                heightPt: Units.mmToPt(cfg.heightMm),
-                jpegBytes: rendered.bytes,
-                imgWidthPx: rendered.widthPx,
-                imgHeightPx: rendered.heightPx
-              });
-              await yieldToMainThread();
-            }
-            const pdfBytes = PurePdfBuilder.buildPdf(pdfPages);
-            const suffix = targets.length === 1 ? `sheet${String(targets[0].sheetIndex + 1).padStart(2, '0')}` : 'all';
-            this.triggerDownload(
-              new Blob([pdfBytes], { type: 'application/pdf' }),
-              `CalenderFramer_${year}_${mode}_${suffix}.pdf`
-            );
-            return { engine: 'raster-fallback', count: targets.length, fallbackReason: hybridErr.message };
           }
+
+          // オフライン環境フォールバック: PurePdfBuilder
+          const pdfPages = [];
+          for (let i = 0; i < targets.length; i++) {
+            if (abortSignal?.aborted) throw new Error('キャンセルされました');
+            onProgress(i, targets.length, `内蔵PDFエンジン(フォールバック): シート ${i + 1} / ${targets.length}...`);
+            const rendered = await CanvasRenderer.renderSheetToJpegBytes(targets[i], state, 0.94);
+            pdfPages.push({
+              widthPt: Units.mmToPt(cfg.widthMm),
+              heightPt: Units.mmToPt(cfg.heightMm),
+              jpegBytes: rendered.bytes,
+              imgWidthPx: rendered.widthPx,
+              imgHeightPx: rendered.heightPx
+            });
+            await yieldToMainThread();
+          }
+          const pdfBytes = PurePdfBuilder.buildPdf(pdfPages);
+          const suffix = targets.length === 1 ? `sheet${String(targets[0].sheetIndex + 1).padStart(2, '0')}` : 'all';
+          this.triggerDownload(
+            new Blob([pdfBytes], { type: 'application/pdf' }),
+            `CalenderFramer_${year}_${mode}_${suffix}.pdf`
+          );
+          return { engine: 'raster-fallback', count: targets.length, fallbackReason };
         }
       };
 
@@ -2188,7 +2226,8 @@
         layout: {
           templateId: 'photo-top',
           photoRatio: 0.56,
-          marginMm: 10
+          marginMm: 10,
+          showSeparators: true
         },
         photoAssets: new Map(),
         photoOrder: [],
@@ -2237,7 +2276,7 @@
           this.state.year = year;
           this.notify('all');
         },
-        /** 方式切替：既存写真割り当てを保全し、表示中の月を含むシートへ追従 (A-4, BUG-11) */
+        /** 方式切替：既存写真割り当てを保全し、表示中の月を含むシートへ追従 (A-4, V1-BUG-07, BUG-11) */
         setMode(nextMode) {
           if (this.state.mode === nextMode) return;
           this.syncCurrentAssignments();
@@ -2248,7 +2287,10 @@
           const prevAssignments = this.state.assignmentsByMode[this.state.mode];
           let nextAssignments = this.state.assignmentsByMode[nextMode];
 
-          if (!nextAssignments) {
+          const nextHasPhotos = Array.isArray(nextAssignments) && nextAssignments.some((a) => a.photoId !== null);
+          const prevHasPhotos = Array.isArray(prevAssignments) && prevAssignments.some((a) => a.photoId !== null);
+
+          if (!nextAssignments || (!nextHasPhotos && prevHasPhotos)) {
             const nextCount = MODE_SPECS[nextMode].sheetCount;
             nextAssignments = createEmptyAssignments(nextCount);
             const carry = Math.min(prevAssignments.length, nextCount);
@@ -2323,13 +2365,13 @@
           this.state.canvas.dpi = dpi;
           this.notify('all');
         },
-        setBackgroundColor(color) {
+        setBackgroundColor(color, notifyMode = 'all') {
           this.state.canvas.backgroundColor = color;
-          this.notify('all');
+          this.notify(notifyMode);
         },
-        updateLabel(patch) {
+        updateLabel(patch, notifyMode = 'all') {
           Object.assign(this.state.label, patch);
-          this.notify('all');
+          this.notify(notifyMode);
         },
         updateCustomWeekday(index, value) {
           this.state.label.customWeekdays[index] = value;
@@ -2339,9 +2381,9 @@
           this.state.label.customMonths[index] = value;
           this.notify('preview-only');
         },
-        updateLayout(patch) {
+        updateLayout(patch, notifyMode = 'all') {
           Object.assign(this.state.layout, patch);
-          this.notify('all');
+          this.notify(notifyMode);
         },
         addPhotoAssets(assets, autoAssignEmpty = true) {
           for (const asset of assets) {
@@ -2378,21 +2420,27 @@
         autoAssignAllFromPool() {
           if (this.state.photoOrder.length === 0) return 0;
           let assigned = 0;
-          let idx = 0;
+          const usedIds = new Set(this.state.sheets.map((sh) => sh.photoId).filter(Boolean));
           for (const s of this.state.sheets) {
-            if (!s.photoId && idx < this.state.photoOrder.length) {
-              // まだ現在のモードで使われていない写真を優先
-              const usedIds = new Set(this.state.sheets.map((sh) => sh.photoId).filter(Boolean));
-              const unused = this.state.photoOrder.find((id) => !usedIds.has(id));
-              s.photoId = unused || this.state.photoOrder[idx % this.state.photoOrder.length];
-              s.photoTransform = PhotoTransformMath.defaultTransform();
-              assigned++;
-              idx++;
-            }
+            if (s.photoId) continue;
+            // V1-BUG-08: まだ使われていない写真だけを割り当て、尽きたら重複配置せず終了
+            const unused = this.state.photoOrder.find((id) => !usedIds.has(id));
+            if (!unused) break;
+            s.photoId = unused;
+            s.photoTransform = PhotoTransformMath.defaultTransform();
+            usedIds.add(unused);
+            assigned++;
           }
           this.syncCurrentAssignments();
           this.notify('all');
           return assigned;
+        },
+        applyFitModeToAllSheets(fitMode) {
+          for (const s of this.state.sheets) {
+            s.photoTransform = { ...s.photoTransform, fitMode, offsetX: 0, offsetY: 0 };
+          }
+          this.syncCurrentAssignments();
+          this.notify('all');
         },
         removePhotoAsset(photoId) {
           const asset = this.state.photoAssets.get(photoId);
@@ -2471,7 +2519,7 @@
           // 写真フレーム構築
           paper.innerHTML = '';
           const frameDiv = document.createElement('div');
-          frameDiv.className = `photo-frame-box${asset ? ' interactive' : ''}`;
+          frameDiv.className = `photo-frame-box${asset ? ' interactive has-photo' : ''}`;
           frameDiv.style.left = `${pf.x * scale}px`;
           frameDiv.style.top = `${pf.y * scale}px`;
           frameDiv.style.width = `${pf.w * scale}px`;
@@ -2575,10 +2623,60 @@
           this.updateStageBadges(state, sheet, geom.photoFrame, asset);
         },
 
+        /** V1-BUG-01: ドラッグ/スライダー操作中にDOM破棄せず写真位置・DPI・右数値のみインプレース更新 */
+        updatePhotoTransformInPlace(state) {
+          const paper = document.getElementById('paperSheet');
+          const img = paper?.querySelector('.photo-frame-box img');
+          const { canvas: cfg, layout, mode, selectedSheetIndex, photoAssets } = state;
+          const sheet = state.sheets[selectedSheetIndex] || state.sheets[0];
+          const asset = sheet.photoId ? photoAssets.get(sheet.photoId) : null;
+          if (!img || !asset) {
+            this.renderStage(state);
+            return;
+          }
+          const scale = this.currentScalePxPerMm;
+          const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months);
+          const pf = geom.photoFrame;
+          const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+
+          img.style.left = `${(place.drawX - pf.x) * scale}px`;
+          img.style.top = `${(place.drawY - pf.y) * scale}px`;
+          img.style.width = `${place.drawnW * scale}px`;
+          img.style.height = `${place.drawnH * scale}px`;
+
+          this.updateStageBadges(state, sheet, pf, asset);
+
+          // 右ペイン「写真調整」表示中なら値とスライダーもインプレース同期
+          const zVal = document.getElementById('valPhotoZoom');
+          const zInp = document.getElementById('inpPhotoZoom');
+          if (zVal && zInp) {
+            zVal.textContent = `${Math.round(sheet.photoTransform.zoom * 100)}%`;
+            if (document.activeElement !== zInp) zInp.value = String(sheet.photoTransform.zoom);
+          }
+          const oxVal = document.getElementById('valPhotoOx');
+          const oxInp = document.getElementById('inpPhotoOx');
+          if (oxVal && oxInp) {
+            oxVal.textContent = `${Math.round(sheet.photoTransform.offsetX * 100)}%`;
+            oxInp.disabled = place.overflowX <= 1e-6;
+            if (document.activeElement !== oxInp) oxInp.value = String(sheet.photoTransform.offsetX);
+          }
+          const oyVal = document.getElementById('valPhotoOy');
+          const oyInp = document.getElementById('inpPhotoOy');
+          if (oyVal && oyInp) {
+            oyVal.textContent = `${Math.round(sheet.photoTransform.offsetY * 100)}%`;
+            oyInp.disabled = place.overflowY <= 1e-6;
+            if (document.activeElement !== oyInp) oyInp.value = String(sheet.photoTransform.offsetY);
+          }
+        },
+
         updateStageBadges(state, sheet, photoFrame, asset) {
           const { canvas: cfg, label } = state;
           document.getElementById('stageSheetTitle').textContent = `シート ${sheet.sheetIndex + 1} / ${state.sheets.length}`;
           document.getElementById('stageMonthsBadge').textContent = LabelFormatter.getSheetShortTitle(sheet.months, label);
+          const prevBtn = document.getElementById('btnPrevSheet');
+          const nextBtn = document.getElementById('btnNextSheet');
+          if (prevBtn) prevBtn.disabled = sheet.sheetIndex <= 0;
+          if (nextBtn) nextBtn.disabled = sheet.sheetIndex >= state.sheets.length - 1;
 
           const dpiBadge = document.getElementById('stageDpiBadge');
           const resetBtn = document.getElementById('btnStageResetPhoto');
@@ -2609,19 +2707,9 @@
           let startOffsetX = 0;
           let startOffsetY = 0;
 
-          frameDiv.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0) return;
-            dragging = true;
-            startX = e.clientX;
-            startY = e.clientY;
-            const sheet = Store.state.sheets[Store.state.selectedSheetIndex];
-            startOffsetX = sheet.photoTransform.offsetX;
-            startOffsetY = sheet.photoTransform.offsetY;
-            frameDiv.classList.add('panning');
-            frameDiv.setPointerCapture(e.pointerId);
-          });
+          frameDiv.addEventListener('dragstart', (e) => e.preventDefault());
 
-          frameDiv.addEventListener('pointermove', (e) => {
+          const onPointerMove = (e) => {
             if (!dragging) return;
             const sheet = Store.state.sheets[Store.state.selectedSheetIndex];
             const place = PhotoTransformMath.computePlacement(photoFrame, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
@@ -2635,24 +2723,42 @@
               startOffsetX,
               startOffsetY
             );
-            Store.updateSelectedPhotoTransform(next, 'preview-only');
-          });
+            Store.updateSelectedPhotoTransform(next, 'photo-transform-live');
+          };
 
           const endDrag = () => {
             if (!dragging) return;
             dragging = false;
             frameDiv.classList.remove('panning');
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', endDrag);
+            window.removeEventListener('pointercancel', endDrag);
             Store.notify('inspector');
+            Store.notify('sheet-list-only');
           };
-          frameDiv.addEventListener('pointerup', endDrag);
-          frameDiv.addEventListener('pointercancel', endDrag);
+
+          frameDiv.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            window.getSelection?.()?.removeAllRanges();
+            dragging = true;
+            startX = e.clientX;
+            startY = e.clientY;
+            const sheet = Store.state.sheets[Store.state.selectedSheetIndex];
+            startOffsetX = sheet.photoTransform.offsetX;
+            startOffsetY = sheet.photoTransform.offsetY;
+            frameDiv.classList.add('panning');
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', endDrag);
+            window.addEventListener('pointercancel', endDrag);
+          });
 
           frameDiv.addEventListener('wheel', (e) => {
             e.preventDefault();
             const sheet = Store.state.sheets[Store.state.selectedSheetIndex];
             const step = e.deltaY < 0 ? 0.08 : -0.08;
             const nextZoom = PhotoTransformMath.clamp(Number((sheet.photoTransform.zoom + step).toFixed(2)), 1.0, 3.0);
-            Store.updateSelectedPhotoTransform({ zoom: nextZoom }, 'all');
+            Store.updateSelectedPhotoTransform({ zoom: nextZoom }, 'photo-transform-live');
           }, { passive: false });
         }
       };
@@ -2724,6 +2830,21 @@
             Store.resetSelectedPhotoTransform();
           });
 
+          document.getElementById('btnPrevSheet').addEventListener('click', () => {
+            Store.selectSheet(Store.state.selectedSheetIndex - 1);
+          });
+          document.getElementById('btnNextSheet').addEventListener('click', () => {
+            Store.selectSheet(Store.state.selectedSheetIndex + 1);
+          });
+
+          document.addEventListener('keydown', (e) => {
+            const tag = document.activeElement?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            if (document.getElementById('exportModalBackdrop').classList.contains('open')) return;
+            if (e.key === 'ArrowLeft') Store.selectSheet(Store.state.selectedSheetIndex - 1);
+            else if (e.key === 'ArrowRight') Store.selectSheet(Store.state.selectedSheetIndex + 1);
+          });
+
           document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
             btn.addEventListener('click', () => Store.setActiveTab(btn.dataset.tab));
           });
@@ -2735,8 +2856,16 @@
           window.addEventListener('resize', () => PreviewRenderer.renderStage(Store.state));
 
           Store.subscribe((state, scope) => {
+            if (scope === 'photo-transform-live') {
+              PreviewRenderer.updatePhotoTransformInPlace(state);
+              return;
+            }
             if (scope === 'preview-only') {
               PreviewRenderer.renderStage(state);
+              return;
+            }
+            if (scope === 'sheet-list-only') {
+              this.renderSheetList(state);
               return;
             }
             if (scope === 'inspector') {
@@ -2792,11 +2921,14 @@
             b.classList.toggle('active', b.dataset.mode === state.mode);
           });
           const c = state.canvas;
-          const preset = CANVAS_PRESETS[c.presetId]?.id === 'custom' ? 'カスタム' : c.presetId.toUpperCase();
+          const presetName = CANVAS_PRESETS[c.presetId]?.shortLabel || 'カスタム';
+          const isSquare = Math.abs(c.widthMm - c.heightMm) < 0.01;
+          const orientLabel = isSquare ? '正方形' : (c.orientation === 'portrait' ? '縦' : '横');
           const pxW = Units.mmToPx(c.widthMm, c.dpi);
           const pxH = Units.mmToPx(c.heightMm, c.dpi);
-          document.getElementById('canvasSummaryPill').textContent =
-            `${preset} ${c.orientation === 'portrait' ? '縦' : '横'} · ${Math.round(c.widthMm)}×${Math.round(c.heightMm)}mm · ${c.dpi}dpi (${pxW}×${pxH}px)`;
+          const pill = document.getElementById('canvasSummaryPill');
+          pill.textContent = `${presetName} ${orientLabel} · ${Math.round(c.widthMm)}×${Math.round(c.heightMm)}mm · ${c.dpi}dpi`;
+          pill.title = `${presetName} ${orientLabel} · ${c.widthMm.toFixed(1)}×${c.heightMm.toFixed(1)}mm · ${c.dpi}dpi (${pxW}×${pxH}px)`;
         },
 
         renderSheetList(state) {
@@ -2834,7 +2966,9 @@
             meta.className = 'sheet-meta';
             const title = document.createElement('div');
             title.className = 'sheet-title';
-            title.innerHTML = `<span>#${sheet.sheetIndex + 1} ${LabelFormatter.getSheetShortTitle(sheet.months, label)}</span>`;
+            const titleSpan = document.createElement('span');
+            titleSpan.textContent = `#${sheet.sheetIndex + 1} ${LabelFormatter.getSheetShortTitle(sheet.months, label)}`;
+            title.appendChild(titleSpan);
             const dot = document.createElement('span');
             dot.className = `dpi-dot ${dotClass}`;
             title.appendChild(dot);
@@ -3000,10 +3134,10 @@
             ${safeSize.isClamped ? `<div class="alert-box alert-warn">選択したサイズとDPIはブラウザCanvas上限を超えるため、書き出し時は ${safeSize.widthPx} × ${safeSize.heightPx} px に自動最適化されます。</div>` : ''}
 
             <div class="field-group">
-              <div class="field-label"><span>用紙背景色</span><span>${c.backgroundColor}</span></div>
+              <div class="field-label"><span>用紙背景色</span><span id="valBgColor">${escapeHtml(c.backgroundColor)}</span></div>
               <div class="swatch-row">
                 ${BG_SWATCHES.map((hex) => `<button type="button" class="swatch ${c.backgroundColor.toUpperCase() === hex ? 'active' : ''}" data-bg="${hex}" style="background:${hex};"></button>`).join('')}
-                <input id="inpBgColor" type="color" value="${c.backgroundColor}" style="width:34px;height:24px;border:none;background:transparent;cursor:pointer;" />
+                <input id="inpBgColor" type="color" value="${escapeHtml(c.backgroundColor)}" style="width:34px;height:24px;border:none;background:transparent;cursor:pointer;" />
               </div>
             </div>
           `;
@@ -3031,7 +3165,13 @@
           body.querySelectorAll('button[data-bg]').forEach((btn) => {
             btn.addEventListener('click', () => Store.setBackgroundColor(btn.dataset.bg));
           });
-          body.querySelector('#inpBgColor').addEventListener('input', (e) => Store.setBackgroundColor(e.target.value));
+          const bgInp = body.querySelector('#inpBgColor');
+          bgInp.addEventListener('input', (e) => {
+            const valEl = body.querySelector('#valBgColor');
+            if (valEl) valEl.textContent = e.target.value;
+            Store.setBackgroundColor(e.target.value, 'preview-only');
+          });
+          bgInp.addEventListener('change', (e) => Store.setBackgroundColor(e.target.value, 'all'));
         },
 
         buildPhotoTab(body, state) {
@@ -3057,8 +3197,8 @@
 
           body.innerHTML = `
             <div class="field-group">
-              <div class="field-label"><span>選択写真</span><span class="badge badge-${st.level}">${st.label}</span></div>
-              <div class="field-hint">${asset.name} (${asset.naturalWidth} × ${asset.naturalHeight} px)</div>
+              <div class="field-label"><span>選択写真</span><span class="badge badge-${st.level}">${escapeHtml(st.label)}</span></div>
+              <div class="field-hint">${escapeHtml(asset.name)} (${asset.naturalWidth} × ${asset.naturalHeight} px)</div>
             </div>
 
             ${st.level === 'danger' ? '<div class="alert-box alert-danger">元画像の画素数が印刷サイズに対して不足しています（150dpi未満）。ズームを下げるか、より高解像度の写真をお使いください。</div>' : ''}
@@ -3071,20 +3211,21 @@
                 <button type="button" id="btnFitContain" class="${t.fitMode === 'contain' ? 'active' : ''}">Contain (全体表示)</button>
               </div>
               <span class="field-hint">Coverは隙間なく切り抜き、Containは切らずに余白で収めます。</span>
+              <button type="button" id="btnApplyFitAll" class="btn btn-sm btn-block" style="margin-top:4px;">現在の方式 (${t.fitMode === 'cover' ? 'Cover' : 'Contain'}) を全シートへ適用</button>
             </div>
 
             <div class="field-group">
-              <div class="field-label"><span>ズーム倍率</span><span>${Math.round(t.zoom * 100)}%</span></div>
+              <div class="field-label"><span>ズーム倍率</span><span id="valPhotoZoom">${Math.round(t.zoom * 100)}%</span></div>
               <input id="inpPhotoZoom" type="range" class="range-input" min="1" max="3" step="0.02" value="${t.zoom}" />
             </div>
 
             <div class="field-group">
-              <div class="field-label"><span>左右位置調整 (X)</span><span>${Math.round(t.offsetX * 100)}%</span></div>
+              <div class="field-label"><span>左右位置調整 (X)</span><span id="valPhotoOx">${Math.round(t.offsetX * 100)}%</span></div>
               <input id="inpPhotoOx" type="range" class="range-input" min="-1" max="1" step="0.02" value="${t.offsetX}" ${place.overflowX <= 1e-6 ? 'disabled' : ''} />
             </div>
 
             <div class="field-group">
-              <div class="field-label"><span>上下位置調整 (Y)</span><span>${Math.round(t.offsetY * 100)}%</span></div>
+              <div class="field-label"><span>上下位置調整 (Y)</span><span id="valPhotoOy">${Math.round(t.offsetY * 100)}%</span></div>
               <input id="inpPhotoOy" type="range" class="range-input" min="-1" max="1" step="0.02" value="${t.offsetY}" ${place.overflowY <= 1e-6 ? 'disabled' : ''} />
               <span class="field-hint">中央プレビュー上の直接ドラッグ＆ホイールでも微調整できます。</span>
             </div>
@@ -3097,9 +3238,36 @@
 
           body.querySelector('#btnFitCover').addEventListener('click', () => Store.updateSelectedPhotoTransform({ fitMode: 'cover', offsetX: 0, offsetY: 0 }, 'all'));
           body.querySelector('#btnFitContain').addEventListener('click', () => Store.updateSelectedPhotoTransform({ fitMode: 'contain', offsetX: 0, offsetY: 0 }, 'all'));
-          body.querySelector('#inpPhotoZoom').addEventListener('input', (e) => Store.updateSelectedPhotoTransform({ zoom: Number(e.target.value) }, 'all'));
-          body.querySelector('#inpPhotoOx').addEventListener('input', (e) => Store.updateSelectedPhotoTransform({ offsetX: Number(e.target.value) }, 'all'));
-          body.querySelector('#inpPhotoOy').addEventListener('input', (e) => Store.updateSelectedPhotoTransform({ offsetY: Number(e.target.value) }, 'all'));
+          body.querySelector('#btnApplyFitAll').addEventListener('click', () => {
+            Store.applyFitModeToAllSheets(t.fitMode);
+            this.showToast(`全シートのフィット方式を ${t.fitMode === 'cover' ? 'Cover' : 'Contain'} に統一しました`);
+          });
+
+          const zInp = body.querySelector('#inpPhotoZoom');
+          const oxInp = body.querySelector('#inpPhotoOx');
+          const oyInp = body.querySelector('#inpPhotoOy');
+
+          zInp.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            body.querySelector('#valPhotoZoom').textContent = `${Math.round(val * 100)}%`;
+            Store.updateSelectedPhotoTransform({ zoom: val }, 'photo-transform-live');
+          });
+          zInp.addEventListener('change', () => Store.notify('sheet-list-only'));
+
+          oxInp.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            body.querySelector('#valPhotoOx').textContent = `${Math.round(val * 100)}%`;
+            Store.updateSelectedPhotoTransform({ offsetX: val }, 'photo-transform-live');
+          });
+          oxInp.addEventListener('change', () => Store.notify('sheet-list-only'));
+
+          oyInp.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            body.querySelector('#valPhotoOy').textContent = `${Math.round(val * 100)}%`;
+            Store.updateSelectedPhotoTransform({ offsetY: val }, 'photo-transform-live');
+          });
+          oyInp.addEventListener('change', () => Store.notify('sheet-list-only'));
+
           body.querySelector('#btnResetTrans').addEventListener('click', () => Store.resetSelectedPhotoTransform());
           body.querySelector('#btnDetachPhoto').addEventListener('click', () => Store.assignPhotoToSheet(sheet.sheetIndex, null));
         },
@@ -3144,7 +3312,7 @@
                   ${['日', '月', '火', '水', '木', '金', '土'].map((d, i) => `
                     <div>
                       <div class="cell-lbl">${d}</div>
-                      <input type="text" class="input input-sm" data-cw="${i}" value="${l.customWeekdays[i]}" maxlength="10" />
+                      <input type="text" class="input input-sm" data-cw="${i}" value="${escapeHtml(l.customWeekdays[i])}" maxlength="10" />
                     </div>
                   `).join('')}
                 </div>
@@ -3173,7 +3341,7 @@
                   ${l.customMonths.map((m, i) => `
                     <div class="custom-month-cell">
                       <span>${i + 1}月</span>
-                      <input type="text" class="input input-sm" data-cm="${i}" value="${m}" maxlength="20" />
+                      <input type="text" class="input input-sm" data-cm="${i}" value="${escapeHtml(m)}" maxlength="20" />
                     </div>
                   `).join('')}
                 </div>
@@ -3207,9 +3375,12 @@
             inp.addEventListener('blur', () => Store.notify('all'));
           });
 
-          body.querySelector('#colSun').addEventListener('input', (e) => Store.updateLabel({ sundayColor: e.target.value }));
-          body.querySelector('#colSat').addEventListener('input', (e) => Store.updateLabel({ saturdayColor: e.target.value }));
-          body.querySelector('#colDay').addEventListener('input', (e) => Store.updateLabel({ weekdayColor: e.target.value }));
+          body.querySelector('#colSun').addEventListener('input', (e) => Store.updateLabel({ sundayColor: e.target.value }, 'preview-only'));
+          body.querySelector('#colSun').addEventListener('change', (e) => Store.updateLabel({ sundayColor: e.target.value }, 'all'));
+          body.querySelector('#colSat').addEventListener('input', (e) => Store.updateLabel({ saturdayColor: e.target.value }, 'preview-only'));
+          body.querySelector('#colSat').addEventListener('change', (e) => Store.updateLabel({ saturdayColor: e.target.value }, 'all'));
+          body.querySelector('#colDay').addEventListener('input', (e) => Store.updateLabel({ weekdayColor: e.target.value }, 'preview-only'));
+          body.querySelector('#colDay').addEventListener('change', (e) => Store.updateLabel({ weekdayColor: e.target.value }, 'all'));
         },
 
         buildLayoutTab(body, state) {
@@ -3223,12 +3394,12 @@
             </div>
 
             <div class="field-group">
-              <div class="field-label"><span>写真領域の占有比率</span><span>${Math.round(lay.photoRatio * 100)}%</span></div>
+              <div class="field-label"><span>写真領域の占有比率</span><span id="valPhotoRatio">${Math.round(lay.photoRatio * 100)}%</span></div>
               <input id="inpPhotoRatio" type="range" class="range-input" min="0.38" max="0.75" step="0.01" value="${lay.photoRatio}" />
             </div>
 
             <div class="field-group">
-              <div class="field-label"><span>外周余白</span><span>${lay.marginMm} mm</span></div>
+              <div class="field-label"><span>外周余白</span><span id="valMarginMm">${lay.marginMm} mm</span></div>
               <input id="inpMarginMm" type="range" class="range-input" min="4" max="24" step="1" value="${lay.marginMm}" />
             </div>
 
@@ -3243,8 +3414,22 @@
           `;
 
           body.querySelector('#selTemplate').addEventListener('change', (e) => Store.updateLayout({ templateId: e.target.value }));
-          body.querySelector('#inpPhotoRatio').addEventListener('input', (e) => Store.updateLayout({ photoRatio: Number(e.target.value) }));
-          body.querySelector('#inpMarginMm').addEventListener('input', (e) => Store.updateLayout({ marginMm: Number(e.target.value) }));
+          const prInp = body.querySelector('#inpPhotoRatio');
+          prInp.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            body.querySelector('#valPhotoRatio').textContent = `${Math.round(val * 100)}%`;
+            Store.updateLayout({ photoRatio: val }, 'preview-only');
+          });
+          prInp.addEventListener('change', () => Store.notify('sheet-list-only'));
+
+          const mgInp = body.querySelector('#inpMarginMm');
+          mgInp.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            body.querySelector('#valMarginMm').textContent = `${val} mm`;
+            Store.updateLayout({ marginMm: val }, 'preview-only');
+          });
+          mgInp.addEventListener('change', () => Store.notify('sheet-list-only'));
+
           body.querySelector('#chkSeparators').addEventListener('change', (e) => Store.updateLayout({ showSeparators: e.target.checked }));
         },
 
@@ -3292,7 +3477,7 @@
 
             ${ex.format === 'jpg' ? `
               <div class="field-group">
-                <div class="field-label"><span>JPG 画質</span><span>${Math.round(ex.quality * 100)}%</span></div>
+                <div class="field-label"><span>JPG 画質</span><span id="expJpgQualityVal">${Math.round(ex.quality * 100)}%</span></div>
                 <input id="expJpgQuality" type="range" class="range-input" min="0.7" max="1" step="0.02" value="${ex.quality}" />
                 <span class="field-hint">${ex.scope === 'all' ? '全シート一括時は1つの .zip ファイルとしてまとめてダウンロードされます。' : '選択中シート1枚を .jpg でダウンロードします。'}</span>
               </div>
@@ -3323,7 +3508,8 @@
           if (qInp) {
             qInp.addEventListener('input', (e) => {
               ex.quality = Number(e.target.value);
-              body.querySelector('.field-label span:last-child').textContent = `${Math.round(ex.quality * 100)}%`;
+              const valSpan = body.querySelector('#expJpgQualityVal');
+              if (valSpan) valSpan.textContent = `${Math.round(ex.quality * 100)}%`;
             });
           }
 
@@ -3367,8 +3553,10 @@
                   onProgress,
                   ex.abortCtrl.signal
                 );
-                const modeMsg = res.engine === 'hybrid-vector' ? 'ハイブリッドベクターPDF' : '内蔵フォールバックPDF';
-                this.showToast(`${modeMsg} を書き出しました (${res.count}ページ)`, 'ok');
+                const modeMsg = res.engine === 'hybrid-vector'
+                  ? 'ハイブリッドベクターPDF'
+                  : `内蔵フォールバックPDF（理由: ${res.fallbackReason || 'オフライン'}）`;
+                this.showToast(`${modeMsg} を書き出しました (${res.count}ページ)`, res.engine === 'hybrid-vector' ? 'ok' : 'warn');
               }
               ex.running = false;
               btnRun.disabled = false;
@@ -3396,81 +3584,114 @@
           if (!cond) throw new Error(`SelfTest Failed: ${name} ${detail}`);
         };
 
-        // 1. Units (A4 300dpi, pt換算)
-        assert('Units A4 300dpi width', Units.mmToPx(210, 300) === 2480);
-        assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
-        assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
+        // 本番ストア状態を退避 (V1-BUG-07)
+        const snap = {
+          mode: Store.state.mode,
+          selectedSheetIndex: Store.state.selectedSheetIndex,
+          photoOrder: [...Store.state.photoOrder],
+          assignmentsByMode: {
+            '1m': Store.state.assignmentsByMode['1m'] ? Store.state.assignmentsByMode['1m'].map((a) => ({ ...a, photoTransform: { ...a.photoTransform } })) : null,
+            '2m': Store.state.assignmentsByMode['2m'] ? Store.state.assignmentsByMode['2m'].map((a) => ({ ...a, photoTransform: { ...a.photoTransform } })) : null,
+            '3m': Store.state.assignmentsByMode['3m'] ? Store.state.assignmentsByMode['3m'].map((a) => ({ ...a, photoTransform: { ...a.photoTransform } })) : null
+          }
+        };
 
-        // 2. CalendarGenerator (うるう年2024/平年2026/6週月2027-01/週始まり)
-        const feb24 = CalendarGenerator.generateMonthGrid(2024, 2, 'sunday');
-        assert('Leap year 2024 Feb has 29 days', feb24.filter((c) => c.date !== null).length === 29);
-        assert('Grid always 42 cells (6 weeks)', feb24.length === 42);
-        const feb26 = CalendarGenerator.generateMonthGrid(2026, 2, 'sunday');
-        assert('Normal year 2026 Feb has 28 days', feb26.filter((c) => c.date !== null).length === 28);
-        const monStart = CalendarGenerator.generateMonthGrid(2027, 1, 'monday');
-        assert('Monday start puts 2027-01-01 at index 4 (Fri)', monStart[4].date === 1 && monStart[4].dayOfWeek === 5);
+        try {
+          // 1. Units & escapeHtml & Presets
+          assert('Units A4 300dpi width', Units.mmToPx(210, 300) === 2480);
+          assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
+          assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
+          assert('escapeHtml sanitizes tags & quotes', escapeHtml('<b>"A"&\'</b>') === '&lt;b&gt;&quot;A&quot;&amp;&#39;&lt;/b&gt;');
+          assert('All presets have Japanese shortLabel', Object.values(CANVAS_PRESETS).every((p) => typeof p.shortLabel === 'string' && p.shortLabel.length > 0));
+          assert('Default showSeparators is true', Store.state.layout.showSeparators === true);
 
-        // 3. LabelFormatter (Q5案C: 和風月名 & カスタム & 回転 & フォールバック)
-        const tradLabel = LabelFormatter.getMonthLabel(1, { ...Store.state.label, monthFormat: 'ja-traditional', showYearInHeader: false }, 2027);
-        assert('Traditional month 1 is 睦月', tradLabel === '睦月');
-        const customMon = LabelFormatter.getWeekdayLabels({
-          ...Store.state.label,
-          weekStart: 'monday',
-          weekdayFormat: 'custom',
-          customWeekdays: ['SunC', 'MonC', '', 'WedC', 'ThuC', 'FriC', 'SatC']
-        });
-        assert('Custom weekday monday rotation & fallback', customMon[0] === 'MonC' && customMon[1] === '火' && customMon[6] === 'SunC');
+          // 2. CalendarGenerator (うるう年2024/平年2026/6週月2027-01/週始まり)
+          const feb24 = CalendarGenerator.generateMonthGrid(2024, 2, 'sunday');
+          assert('Leap year 2024 Feb has 29 days', feb24.filter((c) => c.date !== null).length === 29);
+          assert('Grid always 42 cells (6 weeks)', feb24.length === 42);
+          const feb26 = CalendarGenerator.generateMonthGrid(2026, 2, 'sunday');
+          assert('Normal year 2026 Feb has 28 days', feb26.filter((c) => c.date !== null).length === 28);
+          const monStart = CalendarGenerator.generateMonthGrid(2027, 1, 'monday');
+          assert('Monday start puts 2027-01-01 at index 4 (Fri)', monStart[4].date === 1 && monStart[4].dayOfWeek === 5);
 
-        // 4. LayoutEngine (3方式 × 縦横 × L判/A3 が枠内に収まる)
-        for (const m of ['1m', '2m', '3m']) {
-          for (const pId of ['l-size', 'a4', 'cd-square']) {
-            const p = CANVAS_PRESETS[pId];
-            const geom = LayoutEngine.computeSheetLayout(
-              { ...Store.state.canvas, presetId: pId, widthMm: p.widthMm, heightMm: p.heightMm },
-              Store.state.layout,
-              m,
-              CalendarGenerator.getMonthsForSheet(m, 0)
-            );
-            assert(`Layout ${m} ${pId} photoFrame positive`, geom.photoFrame.w > 0 && geom.photoFrame.h > 0);
-            for (const blk of geom.blocks) {
-              assert(`Layout ${m} ${pId} block in bounds`, blk.x >= 0 && blk.y >= 0 && blk.x + blk.w <= p.widthMm + 0.01 && blk.y + blk.h <= p.heightMm + 0.01);
+          // 3. LabelFormatter (Q5案C: 和風月名 & カスタム & 回転 & フォールバック)
+          const tradLabel = LabelFormatter.getMonthLabel(1, { ...Store.state.label, monthFormat: 'ja-traditional', showYearInHeader: false }, 2027);
+          assert('Traditional month 1 is 睦月', tradLabel === '睦月');
+          const customMon = LabelFormatter.getWeekdayLabels({
+            ...Store.state.label,
+            weekStart: 'monday',
+            weekdayFormat: 'custom',
+            customWeekdays: ['SunC', 'MonC', '', 'WedC', 'ThuC', 'FriC', 'SatC']
+          });
+          assert('Custom weekday monday rotation & fallback', customMon[0] === 'MonC' && customMon[1] === '火' && customMon[6] === 'SunC');
+
+          // 4. LayoutEngine (3方式 × 用紙 × 全4テンプレート が枠内に収まる)
+          for (const tpl of ['photo-top', 'photo-left', 'photo-bottom', 'full-bleed-top']) {
+            for (const m of ['1m', '2m', '3m']) {
+              for (const pId of ['l-size', 'a4', 'cd-square']) {
+                const p = CANVAS_PRESETS[pId];
+                const geom = LayoutEngine.computeSheetLayout(
+                  { ...Store.state.canvas, presetId: pId, widthMm: p.widthMm, heightMm: p.heightMm },
+                  { ...Store.state.layout, templateId: tpl },
+                  m,
+                  CalendarGenerator.getMonthsForSheet(m, 0)
+                );
+                assert(`Layout ${tpl} ${m} ${pId} photoFrame positive`, geom.photoFrame.w > 0 && geom.photoFrame.h > 0);
+                for (const blk of geom.blocks) {
+                  assert(`Layout ${tpl} ${m} ${pId} block in bounds`, blk.x >= 0 && blk.y >= 0 && blk.x + blk.w <= p.widthMm + 0.01 && blk.y + blk.h <= p.heightMm + 0.01);
+                }
+              }
             }
           }
+
+          // 5. PhotoTransformMath (Cover/Contain, ゼロ除算ガード, effectiveDpi)
+          const containPlace = PhotoTransformMath.computePlacement({ x: 0, y: 0, w: 100, h: 100 }, 2000, 1000, { fitMode: 'contain', zoom: 1, offsetX: 0, offsetY: 0 });
+          assert('Contain zoom=1 overflowX=0', containPlace.overflowX === 0 && containPlace.effectiveDpi === Math.round(25.4 / (100 / 2000)));
+          const safeOffset = PhotoTransformMath.deltaMmToNormalizedOffset(15, 15, containPlace.overflowX, containPlace.overflowY, 0, 0);
+          assert('Zero overflow pan returns 0 (no NaN)', safeOffset.offsetX === 0 && !Number.isNaN(safeOffset.offsetX));
+
+          // 6. Store (12 -> 6 -> 4 -> 12 方式切替保全 & 2回目以降引き継ぎ & 重複なし自動割当 & 一括Fit適用)
+          Store.setMode('1m');
+          Store.selectSheet(10); // 11月
+          Store.setMode('3m');
+          assert('3m has 4 sheets & follows Nov to sheet 3', Store.state.sheets.length === 4 && Store.state.selectedSheetIndex === 3);
+          Store.setMode('2m');
+          assert('2m has 6 sheets & follows Oct-Dec to Nov-Dec sheet 5', Store.state.sheets.length === 6 && Store.state.selectedSheetIndex === 4);
+          Store.setMode('1m');
+          assert('Restore 1m has 12 sheets', Store.state.sheets.length === 12);
+
+          // 2回目以降の引き継ぎ＆重複なし自動割当テスト
+          Store.state.photoOrder = ['__test_p1', '__test_p2'];
+          Store.assignPhotoToSheet(0, '__test_p1');
+          const assignedCnt = Store.autoAssignAllFromPool();
+          assert('autoAssignAllFromPool assigns only unused photo (no duplicate)', assignedCnt === 1 && Store.state.sheets[1].photoId === '__test_p2' && Store.state.sheets[2].photoId === null);
+          Store.setMode('2m');
+          assert('Second setMode carries over photos when target empty', Store.state.sheets[0].photoId === '__test_p1' && Store.state.sheets[1].photoId === '__test_p2');
+          Store.applyFitModeToAllSheets('contain');
+          assert('applyFitModeToAllSheets updates all sheets', Store.state.sheets.every((s) => s.photoTransform.fitMode === 'contain'));
+
+          // 7. ZipBuilder & PurePdfBuilder
+          const zip = ZipBuilder.buildZip([{ name: 'a.txt', data: new Uint8Array([65, 66]) }]);
+          assert('Zip PK header', zip[0] === 0x50 && zip[1] === 0x4b);
+          const pdf = PurePdfBuilder.buildPdf([
+            { widthPt: Units.mmToPt(210), heightPt: Units.mmToPt(297), jpegBytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), imgWidthPx: 10, imgHeightPx: 10 }
+          ]);
+          const pdfText = new TextDecoder().decode(pdf.slice(0, 16));
+          assert('PurePdf header %PDF-1.4', pdfText.startsWith('%PDF-1.4'));
+
+          return { total: results.length, passed: results.length, results };
+        } finally {
+          Store.state.photoOrder = snap.photoOrder;
+          Store.state.assignmentsByMode = snap.assignmentsByMode;
+          Store.state.mode = snap.mode;
+          Store.state.selectedSheetIndex = snap.selectedSheetIndex;
+          Store.state.sheets = buildSheetsForMode(snap.mode, snap.assignmentsByMode[snap.mode]);
         }
-
-        // 5. PhotoTransformMath (Cover/Contain, ゼロ除算ガード, effectiveDpi)
-        const containPlace = PhotoTransformMath.computePlacement({ x: 0, y: 0, w: 100, h: 100 }, 2000, 1000, { fitMode: 'contain', zoom: 1, offsetX: 0, offsetY: 0 });
-        assert('Contain zoom=1 overflowX=0', containPlace.overflowX === 0 && containPlace.effectiveDpi === Math.round(25.4 / (100 / 2000)));
-        const safeOffset = PhotoTransformMath.deltaMmToNormalizedOffset(15, 15, containPlace.overflowX, containPlace.overflowY, 0, 0);
-        assert('Zero overflow pan returns 0 (no NaN)', safeOffset.offsetX === 0 && !Number.isNaN(safeOffset.offsetX));
-
-        // 6. Store (12 -> 6 -> 4 -> 12 方式切替保全 & selectedSheetIndex 追従)
-        const backupState = JSON.stringify(Store.state.mode);
-        Store.setMode('1m');
-        Store.selectSheet(10); // 11月
-        Store.setMode('3m');
-        assert('3m has 4 sheets & follows Nov to sheet 3', Store.state.sheets.length === 4 && Store.state.selectedSheetIndex === 3);
-        Store.setMode('2m');
-        assert('2m has 6 sheets & follows Oct-Dec to Nov-Dec sheet 5', Store.state.sheets.length === 6 && Store.state.selectedSheetIndex === 4);
-        Store.setMode('1m');
-        assert('Restore 1m has 12 sheets', Store.state.sheets.length === 12);
-        Store.selectSheet(0);
-        void backupState;
-
-        // 7. ZipBuilder & PurePdfBuilder
-        const zip = ZipBuilder.buildZip([{ name: 'a.txt', data: new Uint8Array([65, 66]) }]);
-        assert('Zip PK header', zip[0] === 0x50 && zip[1] === 0x4b);
-        const pdf = PurePdfBuilder.buildPdf([
-          { widthPt: Units.mmToPt(210), heightPt: Units.mmToPt(297), jpegBytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), imgWidthPx: 10, imgHeightPx: 10 }
-        ]);
-        const pdfText = new TextDecoder().decode(pdf.slice(0, 16));
-        assert('PurePdf header %PDF-1.4', pdfText.startsWith('%PDF-1.4'));
-
-        return { total: results.length, passed: results.length, results };
       };
 
       window.__CALENDER_FRAMER_TEST__ = {
         APP_VERSION,
+        escapeHtml,
         Units,
         CalendarGenerator,
         LabelFormatter,

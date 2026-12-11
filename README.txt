@@ -1,4 +1,4 @@
-CalenderFramer v1.0
+CalenderFramer v1.1
 ================================================================================
 
 ■ 概要
@@ -16,9 +16,10 @@ CalenderFramer は、自身が撮影した写真を使ってオリジナルカ�
 
 2. 使用画像のサイズ合わせ・微調整機能
    - ローカル画像（JPEG / PNG / WebP）の複数読み込み・ドラッグ＆ドロップ対応
-   - Cover（枠いっぱいに切り抜き）/ Contain（余白を残して全体表示）切り替え
+   - Cover（枠いっぱいに切り抜き）/ Contain（余白を残して全体表示）切り替え＆全シート一括適用
    - ズーム（100%〜300%）・プレビュー上での直接ドラッグ移動・位置リセット
    - 印刷解像度に対する実効 DPI チェックと低解像度警告表示
+   - 透過 PNG / WebP の透明背景保持プレビュー対応
 
 3. 曜日・月の表記切り替え機能
    - 週の始まり切り替え（日曜始まり / 月曜始まり）
@@ -41,15 +42,12 @@ CalenderFramer は、自身が撮影した写真を使ってオリジナルカ�
 
 ■ 利用方法
 - GitHub Pages で公開した URL を Google Chrome で開くか、
-  本フォルダの「CalenderFramer_v1.0.html」を Google Chrome で直接開いてご利用ください。
+  本フォルダの「CalenderFramer_v1.1.html」を Google Chrome で直接開いてご利用ください。
+- 上部の「◀ / ▶」ボタンや左右矢印キー（← / →）でシートを切り替えられます。
 - 写真を読み込み、用紙サイズ・方式・表記を調整したあと、
   右上の「書き出し (JPG / PDF)」からファイルとして保存できます。
 
-■ ファイル構成・関連ドキュメント
-- CalenderFramer_v1.0.html : アプリ本体（単一HTMLファイル）
+■ ファイル構成
+- index.html               : GitHub Pages 公開用ファイル（v1.1 同期版）
+- CalenderFramer_v1.1.html : アプリ本体（単一HTMLファイル）
 - README.txt               : 本ファイル
-- docs/proposal.md         : 企画書
-- docs/development-plan.md : 開発計画書（優先度 A〜E）
-- docs/implementation-plan.md : 詳細実装計画書
-- docs/CHANGELOG.md        : 更新履歴
-- docs/遵守事項.md         : 開発における遵守事項
