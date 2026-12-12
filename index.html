@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CalenderFramer v1.3 - 写真カレンダー制作スタジオ</title>
+  <title>CalenderFramer v1.4 - 写真カレンダー制作スタジオ</title>
   <style>
     /* ==========================================================================
        1. デザインシステム変数 & ベーススタイル
@@ -923,7 +923,7 @@
         <div class="brand">
           <div class="brand-icon">CF</div>
           <span>CalenderFramer</span>
-          <span class="version-badge">v1.3</span>
+          <span class="version-badge">v1.4</span>
         </div>
         <div class="toolbar-divider"></div>
         <label class="toolbar-group toolbar-group-fixed" style="gap:6px;">
@@ -1036,7 +1036,7 @@
       /* ========================================================================
        * 1. 定数・プリセット定義 & 共通サニタイザ
        * ======================================================================== */
-      const APP_VERSION = '1.3';
+      const APP_VERSION = '1.4';
       const MAX_CANVAS_DIM = 8192;
       const MAX_CANVAS_PIXELS = 50000000;
       const PREVIEW_MAX_EDGE_PX = 1600;
@@ -1150,17 +1150,124 @@
       };
 
       /* ========================================================================
-       * 3. CalendarGenerator: 年月・週始まりに基づく固定6週グリッド生成 (A-2, BUG-10)
+       * 3. HolidayEngine & CalendarGenerator: 日本の祝日自動判定＆6週グリッド生成 (A-2, C-1, v1.4)
        * ======================================================================== */
+      const HolidayEngine = {
+        _cache: new Map(),
+        pad2(n) {
+          return String(n).padStart(2, '0');
+        },
+        getNthWeekdayOfMonth(year, month1Based, weekday0Sun, nth) {
+          const firstDow = new Date(year, month1Based - 1, 1).getDay();
+          return 1 + ((weekday0Sun - firstDow + 7) % 7) + (nth - 1) * 7;
+        },
+        /** 春分の日 (1980〜2099年) */
+        getVernalEquinoxDay(year) {
+          return Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+        },
+        /** 秋分の日 (1980〜2099年) */
+        getAutumnalEquinoxDay(year) {
+          return Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+        },
+        /**
+         * 指定年の日本の国民の祝日・振替休日・国民の休日一覧 ("MM-DD" => 祝日名) を返す
+         * @param {number} year
+         * @returns {Map<string, string>}
+         */
+        getHolidaysForYear(year) {
+          if (this._cache.has(year)) return this._cache.get(year);
+
+          const base = new Map();
+          const p2 = (n) => this.pad2(n);
+          const mon = (m, nth) => p2(this.getNthWeekdayOfMonth(year, m, 1, nth));
+
+          // 国民の祝日 (固定・ハッピーマンデー・春分/秋分・五輪特例)
+          base.set('01-01', '元日');
+          base.set(`01-${mon(1, 2)}`, '成人の日');
+          base.set('02-11', '建国記念の日');
+          if (year >= 2020) base.set('02-23', '天皇誕生日');
+          base.set(`03-${p2(this.getVernalEquinoxDay(year))}`, '春分の日');
+          base.set('04-29', '昭和の日');
+          base.set('05-03', '憲法記念日');
+          base.set('05-04', 'みどりの日');
+          base.set('05-05', 'こどもの日');
+
+          if (year === 2020) {
+            base.set('07-23', '海の日');
+            base.set('07-24', 'スポーツの日');
+            base.set('08-10', '山の日');
+          } else if (year === 2021) {
+            base.set('07-22', '海の日');
+            base.set('07-23', 'スポーツの日');
+            base.set('08-08', '山の日');
+          } else {
+            base.set(`07-${mon(7, 3)}`, '海の日');
+            base.set('08-11', '山の日');
+            base.set(`10-${mon(10, 2)}`, 'スポーツの日');
+          }
+
+          base.set(`09-${mon(9, 3)}`, '敬老の日');
+          base.set(`09-${p2(this.getAutumnalEquinoxDay(year))}`, '秋分の日');
+          base.set('11-03', '文化の日');
+          base.set('11-23', '勤労感謝の日');
+
+          const all = new Map(base);
+
+          // 国民の休日 (前日・翌日が共に「国民の祝日」に挟まれた平日)
+          for (let m = 1; m <= 12; m++) {
+            const dim = new Date(year, m, 0).getDate();
+            for (let d = 1; d <= dim; d++) {
+              const key = `${p2(m)}-${p2(d)}`;
+              if (base.has(key)) continue;
+              const dt = new Date(year, m - 1, d);
+              if (dt.getDay() === 0) continue;
+              const prev = new Date(year, m - 1, d - 1);
+              const next = new Date(year, m - 1, d + 1);
+              const prevKey = `${p2(prev.getMonth() + 1)}-${p2(prev.getDate())}`;
+              const nextKey = `${p2(next.getMonth() + 1)}-${p2(next.getDate())}`;
+              if (prev.getFullYear() === year && next.getFullYear() === year && base.has(prevKey) && base.has(nextKey)) {
+                all.set(key, '国民の休日');
+              }
+            }
+          }
+
+          // 振替休日 (祝日が日曜日のとき、その後の最も近い国民の祝日でない日を休日化)
+          for (const [key] of base.entries()) {
+            const [mStr, dStr] = key.split('-');
+            const m = Number(mStr);
+            const d = Number(dStr);
+            const dt = new Date(year, m - 1, d);
+            if (dt.getDay() !== 0) continue;
+            let offset = 1;
+            while (offset <= 7) {
+              const nd = new Date(year, m - 1, d + offset);
+              if (nd.getFullYear() !== year) break;
+              const nKey = `${p2(nd.getMonth() + 1)}-${p2(nd.getDate())}`;
+              if (!base.has(nKey)) {
+                if (!all.has(nKey)) all.set(nKey, '振替休日');
+                break;
+              }
+              offset++;
+            }
+          }
+
+          this._cache.set(year, all);
+          return all;
+        },
+        getHolidayName(year, month1Based, day) {
+          const map = this.getHolidaysForYear(year);
+          return map.get(`${this.pad2(month1Based)}-${this.pad2(day)}`) || '';
+        }
+      };
+
       const CalendarGenerator = {
         getDaysInMonth(year, month1Based) {
           return new Date(year, month1Based, 0).getDate();
         },
         /**
-         * 指定年月の日付セル42個(6週×7列)を返す。
-         * isHoliday / holidayName は将来の優先度C(C-1)拡張向けに予約。
+         * 指定年月の日付セル42個(6週×7列)を返す（日本の祝日自動反映対応: v1.4）。
          */
-        generateMonthGrid(year, month1Based, weekStart) {
+        generateMonthGrid(year, month1Based, weekStart, includeHolidays = true) {
           const firstDayOfWeek = new Date(year, month1Based - 1, 1).getDay(); // 0=日..6=土
           const daysInMonth = this.getDaysInMonth(year, month1Based);
           const offset = weekStart === 'monday' ? (firstDayOfWeek + 6) % 7 : firstDayOfWeek;
@@ -1169,12 +1276,13 @@
             const dayNum = i - offset + 1;
             const colDow = weekStart === 'monday' ? (i % 7 + 1) % 7 : i % 7;
             if (dayNum >= 1 && dayNum <= daysInMonth) {
+              const hName = includeHolidays ? HolidayEngine.getHolidayName(year, month1Based, dayNum) : '';
               cells.push({
                 date: dayNum,
                 dayOfWeek: colDow,
                 isWeekend: colDow === 0 || colDow === 6,
-                isHoliday: false,
-                holidayName: ''
+                isHoliday: Boolean(hName),
+                holidayName: hName
               });
             } else {
               cells.push({
@@ -1239,7 +1347,7 @@
           return `${first} 〜 ${last}`;
         },
         /** テキスト幅がセル幅に収まるよう概算係数でフォントサイズを調整 (BUG-02 / PDF-CAUSE-07対応) */
-        fitFontSizeToWidth(text, maxWidthMm, baseFontSizeMm) {
+        fitFontSizeToWidth(text, maxWidthMm, baseFontSizeMm, minSizeMm = 1.4) {
           if (!text) return baseFontSizeMm;
           let units = 0;
           for (const ch of text) {
@@ -1247,7 +1355,7 @@
           }
           const estWidth = units * baseFontSizeMm;
           if (estWidth <= maxWidthMm * 0.92) return baseFontSizeMm;
-          return Math.max(1.4, baseFontSizeMm * ((maxWidthMm * 0.92) / estWidth));
+          return Math.max(minSizeMm, baseFontSizeMm * ((maxWidthMm * 0.92) / estWidth));
         }
       };
 
@@ -1372,6 +1480,8 @@
             const headerFontSizeMm = Math.max(2.2, Math.min(headerH * 0.64, blockW * (isCompact3m ? 0.125 : 0.11)));
             const weekdayFontSizeMm = Math.max(1.5, Math.min(weekdayH * 0.58, colW * (isCompact3m ? 0.46 : 0.42)));
             const dayFontSizeMm = Math.max(1.6, Math.min(cellMin * (isCompact3m ? 0.54 : 0.48), rowH * (isCompact3m ? 0.62 : 0.56)));
+            const holidayFontSizeMm = Math.max(1.05, Math.min(dayFontSizeMm * 0.34, rowH * 0.22));
+            const canShowHolidayName = colW >= 6.5 && rowH >= 5.5;
 
             return {
               month,
@@ -1391,7 +1501,9 @@
               gridH,
               colW,
               rowH,
-              dayFontSizeMm
+              dayFontSizeMm,
+              holidayFontSizeMm,
+              canShowHolidayName
             };
           });
 
@@ -1892,17 +2004,17 @@
          * Canvas実測幅 (ctx.measureText) でセル幅に収まるフォントサイズ(px)を算出 (PDF-CAUSE-04)
          */
         fitCanvasFontPx(ctx, text, maxWidthPx, baseFontPx, fontWeight, fontStack) {
-          const safeBase = Math.max(4, baseFontPx);
+          const safeBase = Math.max(3, baseFontPx);
           if (!text || maxWidthPx <= 0) return safeBase;
           ctx.font = `${fontWeight} ${safeBase}px ${fontStack}`;
           const w = ctx.measureText(text).width;
           const limit = maxWidthPx * 0.92;
           if (w <= limit || w <= 0) return safeBase;
-          let scaled = Math.max(4, safeBase * (limit / w));
+          let scaled = Math.max(3, safeBase * (limit / w));
           ctx.font = `${fontWeight} ${scaled}px ${fontStack}`;
           const w2 = ctx.measureText(text).width;
           if (w2 > limit && w2 > 0) {
-            scaled = Math.max(4, scaled * (limit / w2));
+            scaled = Math.max(3, scaled * (limit / w2));
           }
           return scaled;
         },
@@ -1957,20 +2069,36 @@
               );
             }
 
-            // 日付セル (固定6週)
-            const cells = CalendarGenerator.generateMonthGrid(year, blk.month, label.weekStart);
-            const dayPx = Math.max(4, blk.dayFontSizeMm * pxPerMm);
+            // 日付セル (固定6週 + 日本の祝日対応)
+            const cells = CalendarGenerator.generateMonthGrid(year, blk.month, label.weekStart, Boolean(label.showHolidays));
+            const dayPx = Math.max(3, blk.dayFontSizeMm * pxPerMm);
+            const hBasePx = Math.max(3, blk.holidayFontSizeMm * pxPerMm);
             for (let i = 0; i < cells.length; i++) {
               const cell = cells[i];
               if (cell.date === null) continue;
               const col = i % 7;
               const row = Math.floor(i / 7);
               const cx = (blk.gridX + (col + 0.5) * blk.colW - originXMm) * pxPerMm;
-              const cy = (blk.gridY + (row + 0.5) * blk.rowH - originYMm) * pxPerMm;
-              const dColor = cell.dayOfWeek === 0 ? label.sundayColor : cell.dayOfWeek === 6 ? label.saturdayColor : label.weekdayColor;
+              const isHol = Boolean(label.showHolidays && cell.isHoliday);
+              const dColor = isHol
+                ? (label.holidayColor || label.sundayColor)
+                : cell.dayOfWeek === 0
+                  ? label.sundayColor
+                  : cell.dayOfWeek === 6
+                    ? label.saturdayColor
+                    : label.weekdayColor;
+              const showHName = isHol && Boolean(label.showHolidayNames) && Boolean(cell.holidayName) && blk.canShowHolidayName;
+              const cy = (blk.gridY + (row + (showHName ? 0.37 : 0.5)) * blk.rowH - originYMm) * pxPerMm;
               ctx.fillStyle = dColor;
-              ctx.font = `500 ${dayPx}px ${CALENDAR_FONT_STACK}`;
+              ctx.font = `500 ${showHName ? dayPx * 0.9 : dayPx}px ${CALENDAR_FONT_STACK}`;
               ctx.fillText(String(cell.date), cx, cy);
+
+              if (showHName) {
+                const hPx = this.fitCanvasFontPx(ctx, cell.holidayName, blk.colW * pxPerMm, hBasePx, 600, CALENDAR_FONT_STACK);
+                const hy = (blk.gridY + (row + 0.78) * blk.rowH - originYMm) * pxPerMm;
+                ctx.font = `600 ${hPx}px ${CALENDAR_FONT_STACK}`;
+                ctx.fillText(cell.holidayName, cx, hy);
+              }
             }
           }
           ctx.restore();
@@ -2316,6 +2444,9 @@
           monthFormat: 'ja-num',
           customMonths: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
           showYearInHeader: true,
+          showHolidays: true,
+          showHolidayNames: true,
+          holidayColor: '#DC2626',
           sundayColor: '#DC2626',
           saturdayColor: '#2563EB',
           weekdayColor: '#1E293B'
@@ -2696,24 +2827,48 @@
               svg.appendChild(wEl);
             }
 
-            const cells = CalendarGenerator.generateMonthGrid(year, blk.month, label.weekStart);
+            const cells = CalendarGenerator.generateMonthGrid(year, blk.month, label.weekStart, Boolean(label.showHolidays));
             for (let idx = 0; idx < cells.length; idx++) {
               const cell = cells[idx];
               if (cell.date === null) continue;
               const col = idx % 7;
               const row = Math.floor(idx / 7);
-              const dColor = cell.dayOfWeek === 0 ? label.sundayColor : cell.dayOfWeek === 6 ? label.saturdayColor : label.weekdayColor;
+              const isHol = Boolean(label.showHolidays && cell.isHoliday);
+              const dColor = isHol
+                ? (label.holidayColor || label.sundayColor)
+                : cell.dayOfWeek === 0
+                  ? label.sundayColor
+                  : cell.dayOfWeek === 6
+                    ? label.saturdayColor
+                    : label.weekdayColor;
+              const showHName = isHol && Boolean(label.showHolidayNames) && Boolean(cell.holidayName) && blk.canShowHolidayName;
+              const cxMm = blk.gridX + (col + 0.5) * blk.colW;
               const dEl = document.createElementNS(SVG_NS, 'text');
-              dEl.setAttribute('x', String(blk.gridX + (col + 0.5) * blk.colW));
-              dEl.setAttribute('y', String(blk.gridY + (row + 0.5) * blk.rowH));
+              dEl.setAttribute('x', String(cxMm));
+              dEl.setAttribute('y', String(blk.gridY + (row + (showHName ? 0.37 : 0.5)) * blk.rowH));
               dEl.setAttribute('text-anchor', 'middle');
               dEl.setAttribute('dominant-baseline', 'central');
               dEl.setAttribute('font-family', 'var(--font-calendar)');
               dEl.setAttribute('font-weight', '500');
-              dEl.setAttribute('font-size', String(blk.dayFontSizeMm));
+              dEl.setAttribute('font-size', String(showHName ? blk.dayFontSizeMm * 0.9 : blk.dayFontSizeMm));
               dEl.setAttribute('fill', dColor);
               dEl.textContent = String(cell.date);
               svg.appendChild(dEl);
+
+              if (showHName) {
+                const hSize = LabelFormatter.fitFontSizeToWidth(cell.holidayName, blk.colW, blk.holidayFontSizeMm, 1.0);
+                const hEl = document.createElementNS(SVG_NS, 'text');
+                hEl.setAttribute('x', String(cxMm));
+                hEl.setAttribute('y', String(blk.gridY + (row + 0.78) * blk.rowH));
+                hEl.setAttribute('text-anchor', 'middle');
+                hEl.setAttribute('dominant-baseline', 'central');
+                hEl.setAttribute('font-family', 'var(--font-calendar)');
+                hEl.setAttribute('font-weight', '600');
+                hEl.setAttribute('font-size', String(hSize));
+                hEl.setAttribute('fill', dColor);
+                hEl.textContent = cell.holidayName;
+                svg.appendChild(hEl);
+              }
             }
           }
           paper.appendChild(svg);
@@ -3372,6 +3527,7 @@
 
         buildLabelTab(body, state) {
           const l = state.label;
+          const holidayCount = HolidayEngine.getHolidaysForYear(state.year).size;
 
           body.innerHTML = `
             <div class="field-group">
@@ -3386,6 +3542,19 @@
               <input id="chkShowYear" type="checkbox" ${l.showYearInHeader ? 'checked' : ''} />
               <span>月見出しに対象年（${state.year}）を併記する</span>
             </label>
+
+            <div class="field-group">
+              <div class="field-label"><span>日本の祝日表示</span></div>
+              <label class="checkbox-row">
+                <input id="chkShowHolidays" type="checkbox" ${l.showHolidays ? 'checked' : ''} />
+                <span>日本の祝日を自動反映する（振替休日・国民の休日含む）</span>
+              </label>
+              <label class="checkbox-row" style="padding-left:20px;${l.showHolidays ? '' : 'opacity:0.55;'}">
+                <input id="chkShowHolidayNames" type="checkbox" ${l.showHolidayNames ? 'checked' : ''} ${l.showHolidays ? '' : 'disabled'} />
+                <span>祝日名を日付の下に表示する</span>
+              </label>
+              <span class="field-hint">${state.year}年の日本の祝日: ${holidayCount}日（セル幅が極端に狭い場合は日付色のみ適用）</span>
+            </div>
 
             <div class="field-group">
               <div class="field-label"><span>曜日表記フォーマット</span></div>
@@ -3445,10 +3614,11 @@
 
             <div class="field-group">
               <div class="field-label"><span>文字カラー設定</span></div>
-              <div class="row-2" style="grid-template-columns:repeat(3,1fr);">
-                <label class="field-hint">日曜<br /><input id="colSun" type="color" value="${l.sundayColor}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
-                <label class="field-hint">土曜<br /><input id="colSat" type="color" value="${l.saturdayColor}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
-                <label class="field-hint">平日・見出<br /><input id="colDay" type="color" value="${l.weekdayColor}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+              <div class="row-2">
+                <label class="field-hint">日曜<br /><input id="colSun" type="color" value="${escapeHtml(l.sundayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                <label class="field-hint">土曜<br /><input id="colSat" type="color" value="${escapeHtml(l.saturdayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                <label class="field-hint">祝日<br /><input id="colHoliday" type="color" value="${escapeHtml(l.holidayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                <label class="field-hint">平日・見出<br /><input id="colDay" type="color" value="${escapeHtml(l.weekdayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
               </div>
             </div>
           `;
@@ -3456,6 +3626,8 @@
           body.querySelector('#btnWeekSun').addEventListener('click', () => Store.updateLabel({ weekStart: 'sunday' }));
           body.querySelector('#btnWeekMon').addEventListener('click', () => Store.updateLabel({ weekStart: 'monday' }));
           body.querySelector('#chkShowYear').addEventListener('change', (e) => Store.updateLabel({ showYearInHeader: e.target.checked }));
+          body.querySelector('#chkShowHolidays').addEventListener('change', (e) => Store.updateLabel({ showHolidays: e.target.checked }));
+          body.querySelector('#chkShowHolidayNames').addEventListener('change', (e) => Store.updateLabel({ showHolidayNames: e.target.checked }));
           body.querySelector('#selWeekdayFmt').addEventListener('change', (e) => Store.updateLabel({ weekdayFormat: e.target.value }));
           body.querySelector('#selMonthFmt').addEventListener('change', (e) => Store.updateLabel({ monthFormat: e.target.value }));
 
@@ -3472,6 +3644,8 @@
           body.querySelector('#colSun').addEventListener('change', (e) => Store.updateLabel({ sundayColor: e.target.value }, 'all'));
           body.querySelector('#colSat').addEventListener('input', (e) => Store.updateLabel({ saturdayColor: e.target.value }, 'preview-only'));
           body.querySelector('#colSat').addEventListener('change', (e) => Store.updateLabel({ saturdayColor: e.target.value }, 'all'));
+          body.querySelector('#colHoliday').addEventListener('input', (e) => Store.updateLabel({ holidayColor: e.target.value }, 'preview-only'));
+          body.querySelector('#colHoliday').addEventListener('change', (e) => Store.updateLabel({ holidayColor: e.target.value }, 'all'));
           body.querySelector('#colDay').addEventListener('input', (e) => Store.updateLabel({ weekdayColor: e.target.value }, 'preview-only'));
           body.querySelector('#colDay').addEventListener('change', (e) => Store.updateLabel({ weekdayColor: e.target.value }, 'all'));
         },
@@ -3718,7 +3892,9 @@
           assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
           assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
           assert('escapeHtml sanitizes tags & quotes', escapeHtml('<b>"A"&\'</b>') === '&lt;b&gt;&quot;A&quot;&amp;&#39;&lt;/b&gt;');
-          assert('APP_VERSION is 1.3', APP_VERSION === '1.3');
+          assert('APP_VERSION is 1.4', APP_VERSION === '1.4');
+          assert('Default showHolidays is true', Store.state.label.showHolidays === true);
+          assert('Default showHolidayNames is true', Store.state.label.showHolidayNames === true);
           assert('Default templateId is photo-top', Store.state.layout.templateId === 'photo-top');
           assert('Default photoBorderless is false', Store.state.layout.photoBorderless === false);
           assert('All presets have Japanese shortLabel', Object.values(CANVAS_PRESETS).every((p) => typeof p.shortLabel === 'string' && p.shortLabel.length > 0));
@@ -3929,6 +4105,75 @@
             testCanvas.height = 0;
           }
 
+          // 8. HolidayEngine & 日本の祝日描画テスト (v1.4)
+          const h2027 = HolidayEngine.getHolidaysForYear(2027);
+          assert('2027 Japan holidays count === 17', h2027.size === 17);
+          assert('2027-01-01 is 元日', HolidayEngine.getHolidayName(2027, 1, 1) === '元日');
+          assert('2027-01-11 is 成人の日', HolidayEngine.getHolidayName(2027, 1, 11) === '成人の日');
+          assert('2027-03-21 is 春分の日', HolidayEngine.getHolidayName(2027, 3, 21) === '春分の日');
+          assert('2027-03-22 is 振替休日', HolidayEngine.getHolidayName(2027, 3, 22) === '振替休日');
+          assert('2027-09-20 is 敬老の日', HolidayEngine.getHolidayName(2027, 9, 20) === '敬老の日');
+          assert('2027-09-23 is 秋分の日', HolidayEngine.getHolidayName(2027, 9, 23) === '秋分の日');
+          assert('2027-11-23 is 勤労感謝の日', HolidayEngine.getHolidayName(2027, 11, 23) === '勤労感謝の日');
+          assert('2027-01-04 is non-holiday', HolidayEngine.getHolidayName(2027, 1, 4) === '');
+
+          // 2026年ゴールデンウィーク連休後振替・国民の休日 & 五輪特例年・2028年秋分検証
+          assert('2026-05-06 is 振替休日 (GW chain)', HolidayEngine.getHolidayName(2026, 5, 6) === '振替休日');
+          assert('2026-09-22 is 国民の休日', HolidayEngine.getHolidayName(2026, 9, 22) === '国民の休日');
+          assert('2020-07-23 is 海の日 (Olympic)', HolidayEngine.getHolidayName(2020, 7, 23) === '海の日');
+          assert('2020-07-24 is スポーツの日 (Olympic)', HolidayEngine.getHolidayName(2020, 7, 24) === 'スポーツの日');
+          assert('2020-08-10 is 山の日 (Olympic)', HolidayEngine.getHolidayName(2020, 8, 10) === '山の日');
+          assert('2021-08-09 is 振替休日 (Olympic)', HolidayEngine.getHolidayName(2021, 8, 9) === '振替休日');
+          assert('2028-09-22 is 秋分の日', HolidayEngine.getHolidayName(2028, 9, 22) === '秋分の日');
+
+          // generateMonthGrid includeHolidays フラグ
+          const mar27On = CalendarGenerator.generateMonthGrid(2027, 3, 'sunday', true);
+          const mar27Off = CalendarGenerator.generateMonthGrid(2027, 3, 'sunday', false);
+          const mar22On = mar27On.find((c) => c.date === 22);
+          assert('Grid includeHolidays=true marks 2027-03-22 振替休日', mar22On && mar22On.isHoliday && mar22On.holidayName === '振替休日');
+          assert('Grid includeHolidays=false clears holidays', mar27Off.every((c) => !c.isHoliday && c.holidayName === ''));
+
+          // 実ピクセル祝日名描画検証 (2027年3月: 21 春分の日, 22 振替休日 の日付帯＋祝日名帯)
+          {
+            const holCanvas = document.createElement('canvas');
+            holCanvas.width = 760;
+            const hctx = holCanvas.getContext('2d', { willReadFrequently: true });
+            const hState = {
+              year: 2027,
+              canvas: { widthMm: 210, heightMm: 297, dpi: 300, backgroundColor: '#FFFFFF' },
+              layout: { templateId: 'photo-top', photoBorderless: false, photoRatio: 0.56, marginMm: 10, showSeparators: true },
+              label: { ...Store.state.label, showHolidays: true, showHolidayNames: true }
+            };
+            const hGeom = LayoutEngine.computeSheetLayout(hState.canvas, hState.layout, '1m', [3]);
+            const ca = hGeom.calendarArea;
+            const pxPerMm = holCanvas.width / ca.w;
+            holCanvas.height = Math.max(1, Math.round(ca.h * pxPerMm));
+            hctx.fillStyle = '#FFFFFF';
+            hctx.fillRect(0, 0, holCanvas.width, holCanvas.height);
+            CanvasRenderer.drawCalendarBlocks(hctx, hGeom, hState, pxPerMm, ca.x, ca.y, { drawSeparators: false });
+
+            const blk = hGeom.blocks[0];
+            for (const targetDay of [21, 22]) {
+              const cellIdx = mar27On.findIndex((c) => c.date === targetDay);
+              const col = cellIdx % 7;
+              const row = Math.floor(cellIdx / 7);
+              const cellLeft = (blk.gridX + col * blk.colW - ca.x) * pxPerMm;
+              const cellTop = (blk.gridY + row * blk.rowH - ca.y) * pxPerMm;
+              const cellW = blk.colW * pxPerMm;
+              const cellH = blk.rowH * pxPerMm;
+              assert(
+                `Holiday day ${targetDay} number band non-blank`,
+                hasNonWhitePixel(hctx, cellLeft, cellTop + cellH * 0.12, cellW, cellH * 0.46)
+              );
+              assert(
+                `Holiday day ${targetDay} name band non-blank`,
+                hasNonWhitePixel(hctx, cellLeft, cellTop + cellH * 0.62, cellW, cellH * 0.34)
+              );
+            }
+            holCanvas.width = 0;
+            holCanvas.height = 0;
+          }
+
           return { total: results.length, passed: results.length, results };
         } finally {
           Store.state.photoOrder = snap.photoOrder;
@@ -3943,6 +4188,7 @@
         APP_VERSION,
         escapeHtml,
         Units,
+        HolidayEngine,
         CalendarGenerator,
         LabelFormatter,
         LayoutEngine,
