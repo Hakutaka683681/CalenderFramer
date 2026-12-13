@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CalenderFramer v1.4 - 写真カレンダー制作スタジオ</title>
+  <title>CalenderFramer v1.5 - 写真カレンダー制作スタジオ</title>
   <style>
     /* ==========================================================================
        1. デザインシステム変数 & ベーススタイル
@@ -923,7 +923,7 @@
         <div class="brand">
           <div class="brand-icon">CF</div>
           <span>CalenderFramer</span>
-          <span class="version-badge">v1.4</span>
+          <span class="version-badge">v1.5</span>
         </div>
         <div class="toolbar-divider"></div>
         <label class="toolbar-group toolbar-group-fixed" style="gap:6px;">
@@ -1036,13 +1036,40 @@
       /* ========================================================================
        * 1. 定数・プリセット定義 & 共通サニタイザ
        * ======================================================================== */
-      const APP_VERSION = '1.4';
+      const APP_VERSION = '1.5';
       const MAX_CANVAS_DIM = 8192;
       const MAX_CANVAS_PIXELS = 50000000;
       const PREVIEW_MAX_EDGE_PX = 1600;
       const MIN_MM = 20;
       const MAX_MM = 1000;
-      const CALENDAR_FONT_STACK = '"Noto Sans JP", "M PLUS 1p", "Yu Gothic UI", "Meiryo", "Hiragino Sans", sans-serif';
+      const FONT_STYLE_PRESETS = {
+        gothic: {
+          id: 'gothic',
+          label: 'ゴシック体（標準・モダン）',
+          stack: '"Noto Sans JP", "M PLUS 1p", "Yu Gothic UI", "Meiryo", "Hiragino Sans", sans-serif'
+        },
+        mincho: {
+          id: 'mincho',
+          label: '明朝体（上品・クラシック）',
+          stack: '"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", "Noto Serif JP", Georgia, serif'
+        },
+        rounded: {
+          id: 'rounded',
+          label: '丸ゴシック体（やわらかい）',
+          stack: '"HGMaruGothicMPRO", "Hiragino Maru Gothic ProN", "Kosugi Maru", "BIZ UDGothic", "Yu Gothic UI", "Meiryo", sans-serif'
+        },
+        serif: {
+          id: 'serif',
+          label: '欧文セリフ調（ギャラリー風）',
+          stack: 'Georgia, "Times New Roman", "Yu Mincho", "Hiragino Mincho ProN", serif'
+        },
+        mono: {
+          id: 'mono',
+          label: '等幅・数字強調（ミニマル）',
+          stack: '"Cascadia Mono", "Consolas", "BIZ UDGothic", "Yu Gothic UI", "Meiryo", monospace'
+        }
+      };
+      const CALENDAR_FONT_STACK = FONT_STYLE_PRESETS.gothic.stack;
 
       /** HTML特殊文字を安全にエスケープする (V1-BUG-05) */
       const escapeHtml = (str) =>
@@ -1100,6 +1127,7 @@
       ];
 
       const BG_SWATCHES = ['#FFFFFF', '#FAF8F5', '#F1F5F9', '#1E293B', '#0F172A'];
+      const BORDER_COLOR_SWATCHES = ['#FFFFFF', '#CBD5E1', '#94A3B8', '#334155', '#0F172A'];
 
       /* ========================================================================
        * 2. Units: 単位変換・PDF座標・Canvas上限チェック (A-3, BUG-07)
@@ -1346,6 +1374,10 @@
           const last = this.getMonthLabel(months[months.length - 1], { ...labelConfig, showYearInHeader: false }, 2027);
           return `${first} 〜 ${last}`;
         },
+        /** フォントスタイルに応じたCSS/Canvasフォントスタックを返す (v1.5) */
+        getFontStack(labelConfig) {
+          return (FONT_STYLE_PRESETS[labelConfig?.fontStyle] || FONT_STYLE_PRESETS.gothic).stack;
+        },
         /** テキスト幅がセル幅に収まるよう概算係数でフォントサイズを調整 (BUG-02 / PDF-CAUSE-07対応) */
         fitFontSizeToWidth(text, maxWidthMm, baseFontSizeMm, minSizeMm = 1.4) {
           if (!text) return baseFontSizeMm;
@@ -1360,10 +1392,54 @@
       };
 
       /* ========================================================================
-       * 5. LayoutEngine: mm単位の単一幾何計算エンジン (A-3, B-5, BUG-01, BUG-10)
+       * 5. LayoutEngine: mm単位の単一幾何計算エンジン (A-3, B-5, BUG-01, BUG-10, v1.5装飾対応)
        * ======================================================================== */
       const LayoutEngine = {
-        computeSheetLayout(canvasConfig, layoutConfig, mode, months) {
+        /**
+         * フチあり/フチなしに応じた写真枠の安全な角丸・枠線スタイルを算出 (v1.5)
+         */
+        computePhotoFrameStyle(photoFrame, canvasConfig, layoutConfig) {
+          const rawRadius = PhotoTransformMath.clamp(
+            Number(layoutConfig?.photoRadiusMm) || 0,
+            0,
+            Math.min(12, photoFrame.w / 2, photoFrame.h / 2)
+          );
+          const borderWidthMm = PhotoTransformMath.clamp(
+            Number(layoutConfig?.photoBorderWidthMm) || 0,
+            0,
+            Math.min(4, photoFrame.w / 4, photoFrame.h / 4)
+          );
+          const borderColor = layoutConfig?.photoBorderColor || '#CBD5E1';
+          const borderless = Boolean(layoutConfig?.photoBorderless);
+          const eps = 0.01;
+          const touchTop = borderless && photoFrame.y <= eps;
+          const touchLeft = borderless && photoFrame.x <= eps;
+          const touchRight = borderless && (photoFrame.x + photoFrame.w) >= canvasConfig.widthMm - eps;
+          const touchBottom = borderless && (photoFrame.y + photoFrame.h) >= canvasConfig.heightMm - eps;
+
+          const radii = {
+            tl: (touchTop || touchLeft) ? 0 : rawRadius,
+            tr: (touchTop || touchRight) ? 0 : rawRadius,
+            br: (touchBottom || touchRight) ? 0 : rawRadius,
+            bl: (touchBottom || touchLeft) ? 0 : rawRadius
+          };
+          const edges = {
+            top: !touchTop,
+            right: !touchRight,
+            bottom: !touchBottom,
+            left: !touchLeft
+          };
+          return {
+            radii,
+            maxRadiusMm: Math.max(radii.tl, radii.tr, radii.br, radii.bl),
+            borderWidthMm,
+            borderColor,
+            edges,
+            isFullBorder: edges.top && edges.right && edges.bottom && edges.left
+          };
+        },
+
+        computeSheetLayout(canvasConfig, layoutConfig, mode, months, labelConfig = null) {
           const W = canvasConfig.widthMm;
           const H = canvasConfig.heightMm;
           const margin = Math.min(layoutConfig.marginMm, Math.min(W, H) * 0.16);
@@ -1477,10 +1553,15 @@
 
             const cellMin = Math.min(colW, rowH);
             const isCompact3m = count === 3;
-            const headerFontSizeMm = Math.max(2.2, Math.min(headerH * 0.64, blockW * (isCompact3m ? 0.125 : 0.11)));
-            const weekdayFontSizeMm = Math.max(1.5, Math.min(weekdayH * 0.58, colW * (isCompact3m ? 0.46 : 0.42)));
-            const dayFontSizeMm = Math.max(1.6, Math.min(cellMin * (isCompact3m ? 0.54 : 0.48), rowH * (isCompact3m ? 0.62 : 0.56)));
-            const holidayFontSizeMm = Math.max(1.05, Math.min(dayFontSizeMm * 0.34, rowH * 0.22));
+            const fontScale = PhotoTransformMath.clamp(Number(labelConfig?.fontScale) || 1.0, 0.8, 1.3);
+            const baseHeader = Math.max(2.2, Math.min(headerH * 0.64, blockW * (isCompact3m ? 0.125 : 0.11)));
+            const baseWeekday = Math.max(1.5, Math.min(weekdayH * 0.58, colW * (isCompact3m ? 0.46 : 0.42)));
+            const baseDay = Math.max(1.6, Math.min(cellMin * (isCompact3m ? 0.54 : 0.48), rowH * (isCompact3m ? 0.62 : 0.56)));
+            const baseHoliday = Math.max(1.05, Math.min(baseDay * 0.34, rowH * 0.22));
+            const headerFontSizeMm = Math.min(headerH * 0.82, baseHeader * fontScale);
+            const weekdayFontSizeMm = Math.min(weekdayH * 0.78, colW * 0.62, baseWeekday * fontScale);
+            const dayFontSizeMm = Math.min(rowH * 0.78, colW * 0.68, baseDay * fontScale);
+            const holidayFontSizeMm = Math.min(rowH * 0.26, baseHoliday * fontScale);
             const canShowHolidayName = colW >= 6.5 && rowH >= 5.5;
 
             return {
@@ -1507,7 +1588,8 @@
             };
           });
 
-          return { photoFrame, calendarArea, blocks };
+          const photoStyle = this.computePhotoFrameStyle(photoFrame, canvasConfig, layoutConfig);
+          return { photoFrame, photoStyle, calendarArea, blocks };
         }
       };
 
@@ -1846,6 +1928,28 @@
           const pageIds = [];
           const fmt = (n) => Number(n).toFixed(2);
           const fmtColor = (c) => `${Number(c.r).toFixed(4)} ${Number(c.g).toFixed(4)} ${Number(c.b).toFixed(4)}`;
+          const appendRoundedStroke = (cmds, xPt, yPt, wPt, hPt, rPt, strokeRgb, lineWidthPt) => {
+            const rad = Math.max(0, Math.min(Number(rPt) || 0, wPt / 2, hPt / 2));
+            const lw = Number(lineWidthPt ?? 1).toFixed(2);
+            if (rad > 0.01) {
+              const k = rad * 0.55228475;
+              cmds.push(
+                `q\n${fmtColor(strokeRgb)} RG\n${lw} w\n` +
+                `${fmt(xPt + rad)} ${fmt(yPt)} m\n` +
+                `${fmt(xPt + wPt - rad)} ${fmt(yPt)} l\n` +
+                `${fmt(xPt + wPt - rad + k)} ${fmt(yPt)} ${fmt(xPt + wPt)} ${fmt(yPt + rad - k)} ${fmt(xPt + wPt)} ${fmt(yPt + rad)} c\n` +
+                `${fmt(xPt + wPt)} ${fmt(yPt + hPt - rad)} l\n` +
+                `${fmt(xPt + wPt)} ${fmt(yPt + hPt - rad + k)} ${fmt(xPt + wPt - rad + k)} ${fmt(yPt + hPt)} ${fmt(xPt + wPt - rad)} ${fmt(yPt + hPt)} c\n` +
+                `${fmt(xPt + rad)} ${fmt(yPt + hPt)} l\n` +
+                `${fmt(xPt + rad - k)} ${fmt(yPt + hPt)} ${fmt(xPt)} ${fmt(yPt + hPt - rad + k)} ${fmt(xPt)} ${fmt(yPt + hPt - rad)} c\n` +
+                `${fmt(xPt)} ${fmt(yPt + rad)} l\n` +
+                `${fmt(xPt)} ${fmt(yPt + rad - k)} ${fmt(xPt + rad - k)} ${fmt(yPt)} ${fmt(xPt + rad)} ${fmt(yPt)} c\n` +
+                `h\nS\nQ\n`
+              );
+            } else {
+              cmds.push(`q\n${fmtColor(strokeRgb)} RG\n${lw} w\n${fmt(xPt)} ${fmt(yPt)} ${fmt(wPt)} ${fmt(hPt)} re\nS\nQ\n`);
+            }
+          };
 
           for (let i = 0; i < pages.length; i++) {
             const pg = pages[i];
@@ -1893,7 +1997,21 @@
               cmds.push(`q\n${fmt(photoSpec.wPt)} 0 0 ${fmt(photoSpec.hPt)} ${fmt(photoSpec.xPt)} ${fmt(photoSpec.yPt)} cm\n/ImPhoto Do\nQ\n`);
             } else if (pg.emptyPhotoRect) {
               const er = pg.emptyPhotoRect;
-              cmds.push(`q\n0.6500 0.7000 0.7800 RG\n0.75 w\n${fmt(er.xPt)} ${fmt(er.yPt)} ${fmt(er.wPt)} ${fmt(er.hPt)} re\nS\nQ\n`);
+              appendRoundedStroke(cmds, er.xPt, er.yPt, er.wPt, er.hPt, er.rPt, { r: 0.65, g: 0.7, b: 0.78 }, 0.75);
+            }
+
+            if (pg.photoBorder) {
+              const pb = pg.photoBorder;
+              appendRoundedStroke(
+                cmds,
+                pb.xPt,
+                pb.yPt,
+                pb.wPt,
+                pb.hPt,
+                pb.rPt,
+                pb.rgb || { r: 0.79, g: 0.83, b: 0.88 },
+                pb.widthPt ?? 1
+              );
             }
 
             if (calSpec) {
@@ -2028,22 +2146,107 @@
         },
 
         /**
+         * 角丸矩形パスを生成する（左上原点・px単位・4隅個別半径対応）
+         */
+        traceRoundedRect(ctx, x, y, w, h, radii) {
+          const rMax = Math.min(w / 2, h / 2);
+          const tl = Math.max(0, Math.min(radii?.tl || 0, rMax));
+          const tr = Math.max(0, Math.min(radii?.tr || 0, rMax));
+          const br = Math.max(0, Math.min(radii?.br || 0, rMax));
+          const bl = Math.max(0, Math.min(radii?.bl || 0, rMax));
+          ctx.beginPath();
+          ctx.moveTo(x + tl, y);
+          ctx.lineTo(x + w - tr, y);
+          if (tr > 0) ctx.quadraticCurveTo(x + w, y, x + w, y + tr);
+          ctx.lineTo(x + w, y + h - br);
+          if (br > 0) ctx.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+          ctx.lineTo(x + bl, y + h);
+          if (bl > 0) ctx.quadraticCurveTo(x, y + h, x, y + h - bl);
+          ctx.lineTo(x, y + tl);
+          if (tl > 0) ctx.quadraticCurveTo(x, y, x + tl, y);
+          ctx.closePath();
+        },
+
+        /**
+         * 写真枠の枠線描画（フチあり＝全周角丸対応枠、フチなし＝境界辺のみ: v1.5）
+         */
+        drawPhotoFrameBorder(ctx, pf, photoStyle, pxPerMm) {
+          if (!photoStyle || photoStyle.borderWidthMm <= 0) return;
+          const bwMm = photoStyle.borderWidthMm;
+          const half = bwMm / 2;
+          ctx.save();
+          ctx.strokeStyle = photoStyle.borderColor || '#CBD5E1';
+          ctx.lineWidth = Math.max(1, bwMm * pxPerMm);
+          if (photoStyle.isFullBorder) {
+            const rIn = (val) => Math.max(0, (val - half) * pxPerMm);
+            this.traceRoundedRect(
+              ctx,
+              (pf.x + half) * pxPerMm,
+              (pf.y + half) * pxPerMm,
+              (pf.w - bwMm) * pxPerMm,
+              (pf.h - bwMm) * pxPerMm,
+              {
+                tl: rIn(photoStyle.radii.tl),
+                tr: rIn(photoStyle.radii.tr),
+                br: rIn(photoStyle.radii.br),
+                bl: rIn(photoStyle.radii.bl)
+              }
+            );
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            if (photoStyle.edges.bottom) {
+              const yPx = (pf.y + pf.h - half) * pxPerMm;
+              ctx.moveTo(pf.x * pxPerMm, yPx);
+              ctx.lineTo((pf.x + pf.w) * pxPerMm, yPx);
+            }
+            if (photoStyle.edges.top) {
+              const yPx = (pf.y + half) * pxPerMm;
+              ctx.moveTo(pf.x * pxPerMm, yPx);
+              ctx.lineTo((pf.x + pf.w) * pxPerMm, yPx);
+            }
+            if (photoStyle.edges.right) {
+              const xPx = (pf.x + pf.w - half) * pxPerMm;
+              ctx.moveTo(xPx, pf.y * pxPerMm);
+              ctx.lineTo(xPx, (pf.y + pf.h) * pxPerMm);
+            }
+            if (photoStyle.edges.left) {
+              const xPx = (pf.x + half) * pxPerMm;
+              ctx.moveTo(xPx, pf.y * pxPerMm);
+              ctx.lineTo(xPx, (pf.y + pf.h) * pxPerMm);
+            }
+            ctx.stroke();
+          }
+          ctx.restore();
+        },
+
+        /**
          * JPG出力・PDFカレンダーレイヤー出力で完全共通のカレンダー文字ブロック描画
          */
         drawCalendarBlocks(ctx, geom, state, pxPerMm, originXMm = 0, originYMm = 0, options = {}) {
           const { label, layout, year } = state;
           const weekdays = LabelFormatter.getWeekdayLabels(label);
+          const fontStack = LabelFormatter.getFontStack(label);
+          const headerAlign = label.headerAlign || 'center';
+          const dayAlign = label.dayAlign || 'center';
+          const colRatio = dayAlign === 'left' ? 0.14 : dayAlign === 'right' ? 0.86 : 0.5;
           const drawSeparators = options.drawSeparators !== false;
           ctx.save();
-          ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
 
           for (const blk of geom.blocks) {
             const titleText = LabelFormatter.getMonthLabel(blk.month, label, year);
-            const titlePx = this.fitCanvasFontPx(ctx, titleText, blk.w * pxPerMm, blk.headerFontSizeMm * pxPerMm, 700, CALENDAR_FONT_STACK);
+            const titleFitMm = blk.w * (headerAlign === 'center' ? 1.0 : 0.94);
+            const titlePx = this.fitCanvasFontPx(ctx, titleText, titleFitMm * pxPerMm, blk.headerFontSizeMm * pxPerMm, 700, fontStack);
+            const headerXMm = headerAlign === 'left'
+              ? blk.x + blk.colW * 0.15
+              : headerAlign === 'right'
+                ? blk.x + blk.w - blk.colW * 0.15
+                : blk.headerCenterX;
+            ctx.textAlign = headerAlign;
             ctx.fillStyle = label.weekdayColor;
-            ctx.font = `700 ${titlePx}px ${CALENDAR_FONT_STACK}`;
-            ctx.fillText(titleText, (blk.headerCenterX - originXMm) * pxPerMm, (blk.headerCenterY - originYMm) * pxPerMm);
+            ctx.font = `700 ${titlePx}px ${fontStack}`;
+            ctx.fillText(titleText, (headerXMm - originXMm) * pxPerMm, (blk.headerCenterY - originYMm) * pxPerMm);
 
             if (drawSeparators && layout.showSeparators) {
               ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
@@ -2055,16 +2258,18 @@
             }
 
             // 曜日ヘッダ
+            const cellFitW = blk.colW * (dayAlign === 'center' ? 1.0 : 0.82);
+            ctx.textAlign = dayAlign;
             for (let col = 0; col < 7; col++) {
               const wLabel = weekdays[col];
               const dow = label.weekStart === 'monday' ? (col + 1) % 7 : col;
               const wColor = dow === 0 ? label.sundayColor : dow === 6 ? label.saturdayColor : label.weekdayColor;
-              const wPx = this.fitCanvasFontPx(ctx, wLabel, blk.colW * pxPerMm, blk.weekdayFontSizeMm * pxPerMm, 700, CALENDAR_FONT_STACK);
+              const wPx = this.fitCanvasFontPx(ctx, wLabel, cellFitW * pxPerMm, blk.weekdayFontSizeMm * pxPerMm, 700, fontStack);
               ctx.fillStyle = wColor;
-              ctx.font = `700 ${wPx}px ${CALENDAR_FONT_STACK}`;
+              ctx.font = `700 ${wPx}px ${fontStack}`;
               ctx.fillText(
                 wLabel,
-                (blk.gridX + (col + 0.5) * blk.colW - originXMm) * pxPerMm,
+                (blk.gridX + (col + colRatio) * blk.colW - originXMm) * pxPerMm,
                 (blk.weekdayCenterY - originYMm) * pxPerMm
               );
             }
@@ -2078,7 +2283,7 @@
               if (cell.date === null) continue;
               const col = i % 7;
               const row = Math.floor(i / 7);
-              const cx = (blk.gridX + (col + 0.5) * blk.colW - originXMm) * pxPerMm;
+              const cx = (blk.gridX + (col + colRatio) * blk.colW - originXMm) * pxPerMm;
               const isHol = Boolean(label.showHolidays && cell.isHoliday);
               const dColor = isHol
                 ? (label.holidayColor || label.sundayColor)
@@ -2088,15 +2293,16 @@
                     ? label.saturdayColor
                     : label.weekdayColor;
               const showHName = isHol && Boolean(label.showHolidayNames) && Boolean(cell.holidayName) && blk.canShowHolidayName;
-              const cy = (blk.gridY + (row + (showHName ? 0.37 : 0.5)) * blk.rowH - originYMm) * pxPerMm;
+              const cy = (blk.gridY + (row + (showHName ? 0.36 : 0.5)) * blk.rowH - originYMm) * pxPerMm;
+              const drawnDayPx = showHName ? Math.min(dayPx * 0.9, blk.rowH * 0.48 * pxPerMm) : dayPx;
               ctx.fillStyle = dColor;
-              ctx.font = `500 ${showHName ? dayPx * 0.9 : dayPx}px ${CALENDAR_FONT_STACK}`;
+              ctx.font = `500 ${drawnDayPx}px ${fontStack}`;
               ctx.fillText(String(cell.date), cx, cy);
 
               if (showHName) {
-                const hPx = this.fitCanvasFontPx(ctx, cell.holidayName, blk.colW * pxPerMm, hBasePx, 600, CALENDAR_FONT_STACK);
-                const hy = (blk.gridY + (row + 0.78) * blk.rowH - originYMm) * pxPerMm;
-                ctx.font = `600 ${hPx}px ${CALENDAR_FONT_STACK}`;
+                const hPx = this.fitCanvasFontPx(ctx, cell.holidayName, cellFitW * pxPerMm, hBasePx, 600, fontStack);
+                const hy = (blk.gridY + (row + 0.79) * blk.rowH - originYMm) * pxPerMm;
+                ctx.font = `600 ${hPx}px ${fontStack}`;
                 ctx.fillText(cell.holidayName, cx, hy);
               }
             }
@@ -2123,18 +2329,28 @@
             ctx.fillStyle = cfg.backgroundColor || '#FFFFFF';
             ctx.fillRect(0, 0, c.width, c.height);
 
-            const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months);
+            const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months, state.label);
             const asset = sheet.photoId ? photoAssets.get(sheet.photoId) : null;
+            const ps = geom.photoStyle;
 
-            // 写真領域描画
+            // 写真領域描画（角丸クリッピング＋枠線装飾対応: v1.5）
             const pf = geom.photoFrame;
             if (asset) {
               const source = await ImageLoader.decodeFullResolutionSource(asset);
               try {
                 const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
                 ctx.save();
-                ctx.beginPath();
-                ctx.rect(pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm);
+                if (ps.maxRadiusMm > 0) {
+                  this.traceRoundedRect(ctx, pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm, {
+                    tl: ps.radii.tl * pxPerMm,
+                    tr: ps.radii.tr * pxPerMm,
+                    br: ps.radii.br * pxPerMm,
+                    bl: ps.radii.bl * pxPerMm
+                  });
+                } else {
+                  ctx.beginPath();
+                  ctx.rect(pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm);
+                }
                 ctx.clip();
                 ctx.drawImage(
                   source,
@@ -2147,13 +2363,25 @@
               } finally {
                 if (source && typeof source.close === 'function') source.close();
               }
-            } else {
+            } else if (ps.borderWidthMm === 0) {
               ctx.save();
               ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
               ctx.lineWidth = Math.max(1, 0.25 * pxPerMm);
-              ctx.strokeRect(pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm);
+              if (ps.maxRadiusMm > 0) {
+                this.traceRoundedRect(ctx, pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm, {
+                  tl: ps.radii.tl * pxPerMm,
+                  tr: ps.radii.tr * pxPerMm,
+                  br: ps.radii.br * pxPerMm,
+                  bl: ps.radii.bl * pxPerMm
+                });
+                ctx.stroke();
+              } else {
+                ctx.strokeRect(pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm);
+              }
               ctx.restore();
             }
+
+            this.drawPhotoFrameBorder(ctx, pf, ps, pxPerMm);
 
             // カレンダー描画 (JPG・PDF共通ロジック)
             this.drawCalendarBlocks(ctx, geom, state, pxPerMm, 0, 0, { drawSeparators: true });
@@ -2233,9 +2461,9 @@
         },
 
         /**
-         * ハイブリッドPDF用に写真枠のみ高DPI切り出しJPEGを生成
+         * ハイブリッドPDF用に写真枠のみ高DPI切り出しJPEGを生成（角丸時は背景色と合成抜型）
          */
-        async renderPhotoCropForPdf(sheet, photoFrame, state) {
+        async renderPhotoCropForPdf(sheet, photoFrame, state, photoStyle = null) {
           const { canvas: cfg, photoAssets } = state;
           const asset = sheet.photoId ? photoAssets.get(sheet.photoId) : null;
           if (!asset) return null;
@@ -2248,13 +2476,23 @@
           const ctx = c.getContext('2d');
 
           try {
-            // BUG-06: Contain余白や透過PNG対策
+            // BUG-06: Contain余白や透過PNG・角丸コーナー余白対策
             ctx.fillStyle = cfg.backgroundColor || '#FFFFFF';
             ctx.fillRect(0, 0, c.width, c.height);
 
             const source = await ImageLoader.decodeFullResolutionSource(asset);
             try {
               const place = PhotoTransformMath.computePlacement(photoFrame, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+              ctx.save();
+              if (photoStyle && photoStyle.maxRadiusMm > 0) {
+                this.traceRoundedRect(ctx, 0, 0, c.width, c.height, {
+                  tl: photoStyle.radii.tl * pxPerMm,
+                  tr: photoStyle.radii.tr * pxPerMm,
+                  br: photoStyle.radii.br * pxPerMm,
+                  bl: photoStyle.radii.bl * pxPerMm
+                });
+                ctx.clip();
+              }
               ctx.drawImage(
                 source,
                 (place.drawX - photoFrame.x) * pxPerMm,
@@ -2262,6 +2500,7 @@
                 place.drawnW * pxPerMm,
                 place.drawnH * pxPerMm
               );
+              ctx.restore();
             } finally {
               if (source && typeof source.close === 'function') source.close();
             }
@@ -2353,10 +2592,11 @@
             onProgress(i, targets.length, `ハイブリッドPDF構築中: シート ${i + 1} / ${targets.length}...`);
 
             const sheet = targets[i];
-            const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months);
+            const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months, state.label);
             const pf = geom.photoFrame;
+            const ps = geom.photoStyle;
 
-            const cropRes = await CanvasRenderer.renderPhotoCropForPdf(sheet, pf, state);
+            const cropRes = await CanvasRenderer.renderPhotoCropForPdf(sheet, pf, state, ps);
             if (abortSignal?.aborted) throw new Error('キャンセルされました');
 
             const calLayer = await CanvasRenderer.renderCalendarLayerForPdf(sheet, geom, state);
@@ -2377,6 +2617,42 @@
               }
             }
 
+            let photoBorder = null;
+            if (ps.borderWidthMm > 0) {
+              const bRgb = hexToRgb01(ps.borderColor);
+              const bwMm = ps.borderWidthMm;
+              const half = bwMm / 2;
+              const bwPt = Units.mmToPt(bwMm);
+              if (ps.isFullBorder) {
+                photoBorder = {
+                  xPt: Units.mmToPt(pf.x + half),
+                  yPt: Units.toPdfRectY(pf.y + half, pf.h - bwMm, cfg.heightMm),
+                  wPt: Units.mmToPt(pf.w - bwMm),
+                  hPt: Units.mmToPt(pf.h - bwMm),
+                  rPt: Units.mmToPt(Math.max(0, ps.maxRadiusMm - half)),
+                  widthPt: bwPt,
+                  rgb: bRgb
+                };
+              } else {
+                if (ps.edges.bottom) {
+                  const yPt = Units.mmToPt(cfg.heightMm - (pf.y + pf.h - half));
+                  lines.push({ x1Pt: Units.mmToPt(pf.x), y1Pt: yPt, x2Pt: Units.mmToPt(pf.x + pf.w), y2Pt: yPt, widthPt: bwPt, rgb: bRgb });
+                }
+                if (ps.edges.top) {
+                  const yPt = Units.mmToPt(cfg.heightMm - (pf.y + half));
+                  lines.push({ x1Pt: Units.mmToPt(pf.x), y1Pt: yPt, x2Pt: Units.mmToPt(pf.x + pf.w), y2Pt: yPt, widthPt: bwPt, rgb: bRgb });
+                }
+                if (ps.edges.right) {
+                  const xPt = Units.mmToPt(pf.x + pf.w - half);
+                  lines.push({ x1Pt: xPt, y1Pt: Units.mmToPt(cfg.heightMm - pf.y), x2Pt: xPt, y2Pt: Units.mmToPt(cfg.heightMm - (pf.y + pf.h)), widthPt: bwPt, rgb: bRgb });
+                }
+                if (ps.edges.left) {
+                  const xPt = Units.mmToPt(pf.x + half);
+                  lines.push({ x1Pt: xPt, y1Pt: Units.mmToPt(cfg.heightMm - pf.y), x2Pt: xPt, y2Pt: Units.mmToPt(cfg.heightMm - (pf.y + pf.h)), widthPt: bwPt, rgb: bRgb });
+                }
+              }
+            }
+
             pdfPages.push({
               widthPt: pageWpt,
               heightPt: pageHpt,
@@ -2391,12 +2667,14 @@
                 heightPx: cropRes.heightPx,
                 filter: 'DCTDecode'
               } : null,
-              emptyPhotoRect: cropRes ? null : {
+              emptyPhotoRect: (!cropRes && ps.borderWidthMm === 0) ? {
                 xPt: Units.mmToPt(pf.x),
                 yPt: Units.toPdfRectY(pf.y, pf.h, cfg.heightMm),
                 wPt: Units.mmToPt(pf.w),
-                hPt: Units.mmToPt(pf.h)
-              },
+                hPt: Units.mmToPt(pf.h),
+                rPt: Units.mmToPt(ps.maxRadiusMm)
+              } : null,
+              photoBorder,
               calendar: calLayer,
               lines
             });
@@ -2446,6 +2724,10 @@
           showYearInHeader: true,
           showHolidays: true,
           showHolidayNames: true,
+          fontStyle: 'gothic',
+          fontScale: 1.0,
+          headerAlign: 'center',
+          dayAlign: 'center',
           holidayColor: '#DC2626',
           sundayColor: '#DC2626',
           saturdayColor: '#2563EB',
@@ -2456,7 +2738,10 @@
           photoBorderless: false,
           photoRatio: 0.56,
           marginMm: 10,
-          showSeparators: true
+          showSeparators: true,
+          photoRadiusMm: 0,
+          photoBorderWidthMm: 0,
+          photoBorderColor: '#CBD5E1'
         },
         photoAssets: new Map(),
         photoOrder: [],
@@ -2741,8 +3026,9 @@
           paper.style.height = `${paperH}px`;
           paper.style.backgroundColor = cfg.backgroundColor || '#FFFFFF';
 
-          const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months);
+          const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months, label);
           const pf = geom.photoFrame;
+          const ps = geom.photoStyle;
           const asset = sheet.photoId ? photoAssets.get(sheet.photoId) : null;
 
           // 写真フレーム構築
@@ -2753,6 +3039,7 @@
           frameDiv.style.top = `${pf.y * scale}px`;
           frameDiv.style.width = `${pf.w * scale}px`;
           frameDiv.style.height = `${pf.h * scale}px`;
+          frameDiv.style.borderRadius = `${ps.radii.tl * scale}px ${ps.radii.tr * scale}px ${ps.radii.br * scale}px ${ps.radii.bl * scale}px`;
 
           if (asset) {
             const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
@@ -2769,6 +3056,8 @@
           } else {
             const empty = document.createElement('div');
             empty.className = 'photo-empty-placeholder';
+            empty.style.borderRadius = frameDiv.style.borderRadius;
+            if (ps.borderWidthMm > 0) empty.style.border = 'none';
             empty.innerHTML = '<strong>ここに写真をドロップ</strong><span>またはクリックして写真を追加 / 左プールから選択</span>';
             empty.addEventListener('click', () => document.getElementById('photoFileInput').click());
             frameDiv.appendChild(empty);
@@ -2781,17 +3070,64 @@
           svg.setAttribute('viewBox', `0 0 ${cfg.widthMm} ${cfg.heightMm}`);
           svg.setAttribute('preserveAspectRatio', 'none');
 
+          // 写真枠のベクター枠線 (v1.5)
+          if (ps.borderWidthMm > 0) {
+            const bw = ps.borderWidthMm;
+            const half = bw / 2;
+            const addSvgLine = (x1, y1, x2, y2) => {
+              const ln = document.createElementNS(SVG_NS, 'line');
+              ln.setAttribute('x1', String(x1));
+              ln.setAttribute('y1', String(y1));
+              ln.setAttribute('x2', String(x2));
+              ln.setAttribute('y2', String(y2));
+              ln.setAttribute('stroke', ps.borderColor);
+              ln.setAttribute('stroke-width', String(bw));
+              svg.appendChild(ln);
+            };
+            if (ps.isFullBorder) {
+              const rIn = Math.max(0, ps.maxRadiusMm - half);
+              const rect = document.createElementNS(SVG_NS, 'rect');
+              rect.setAttribute('x', String(pf.x + half));
+              rect.setAttribute('y', String(pf.y + half));
+              rect.setAttribute('width', String(pf.w - bw));
+              rect.setAttribute('height', String(pf.h - bw));
+              rect.setAttribute('rx', String(rIn));
+              rect.setAttribute('ry', String(rIn));
+              rect.setAttribute('fill', 'none');
+              rect.setAttribute('stroke', ps.borderColor);
+              rect.setAttribute('stroke-width', String(bw));
+              svg.appendChild(rect);
+            } else {
+              if (ps.edges.bottom) addSvgLine(pf.x, pf.y + pf.h - half, pf.x + pf.w, pf.y + pf.h - half);
+              if (ps.edges.top) addSvgLine(pf.x, pf.y + half, pf.x + pf.w, pf.y + half);
+              if (ps.edges.right) addSvgLine(pf.x + pf.w - half, pf.y, pf.x + pf.w - half, pf.y + pf.h);
+              if (ps.edges.left) addSvgLine(pf.x + half, pf.y, pf.x + half, pf.y + pf.h);
+            }
+          }
+
           const weekdays = LabelFormatter.getWeekdayLabels(label);
+          const fontStack = LabelFormatter.getFontStack(label);
+          const headerAlign = label.headerAlign || 'center';
+          const dayAlign = label.dayAlign || 'center';
+          const hdrAnchor = headerAlign === 'left' ? 'start' : headerAlign === 'right' ? 'end' : 'middle';
+          const dayAnchor = dayAlign === 'left' ? 'start' : dayAlign === 'right' ? 'end' : 'middle';
+          const colRatio = dayAlign === 'left' ? 0.14 : dayAlign === 'right' ? 0.86 : 0.5;
 
           for (const blk of geom.blocks) {
             const titleText = LabelFormatter.getMonthLabel(blk.month, label, year);
-            const titleSize = LabelFormatter.fitFontSizeToWidth(titleText, blk.w, blk.headerFontSizeMm);
+            const titleFitMm = blk.w * (headerAlign === 'center' ? 1.0 : 0.94);
+            const titleSize = LabelFormatter.fitFontSizeToWidth(titleText, titleFitMm, blk.headerFontSizeMm);
+            const headerXMm = headerAlign === 'left'
+              ? blk.x + blk.colW * 0.15
+              : headerAlign === 'right'
+                ? blk.x + blk.w - blk.colW * 0.15
+                : blk.headerCenterX;
             const titleEl = document.createElementNS(SVG_NS, 'text');
-            titleEl.setAttribute('x', String(blk.headerCenterX));
+            titleEl.setAttribute('x', String(headerXMm));
             titleEl.setAttribute('y', String(blk.headerCenterY));
-            titleEl.setAttribute('text-anchor', 'middle');
+            titleEl.setAttribute('text-anchor', hdrAnchor);
             titleEl.setAttribute('dominant-baseline', 'central');
-            titleEl.setAttribute('font-family', 'var(--font-calendar)');
+            titleEl.setAttribute('font-family', fontStack);
             titleEl.setAttribute('font-weight', '700');
             titleEl.setAttribute('font-size', String(titleSize));
             titleEl.setAttribute('fill', label.weekdayColor);
@@ -2809,17 +3145,18 @@
               svg.appendChild(line);
             }
 
+            const cellFitW = blk.colW * (dayAlign === 'center' ? 1.0 : 0.82);
             for (let col = 0; col < 7; col++) {
               const wLabel = weekdays[col];
-              const wSize = LabelFormatter.fitFontSizeToWidth(wLabel, blk.colW, blk.weekdayFontSizeMm);
+              const wSize = LabelFormatter.fitFontSizeToWidth(wLabel, cellFitW, blk.weekdayFontSizeMm);
               const dow = label.weekStart === 'monday' ? (col + 1) % 7 : col;
               const wColor = dow === 0 ? label.sundayColor : dow === 6 ? label.saturdayColor : label.weekdayColor;
               const wEl = document.createElementNS(SVG_NS, 'text');
-              wEl.setAttribute('x', String(blk.gridX + (col + 0.5) * blk.colW));
+              wEl.setAttribute('x', String(blk.gridX + (col + colRatio) * blk.colW));
               wEl.setAttribute('y', String(blk.weekdayCenterY));
-              wEl.setAttribute('text-anchor', 'middle');
+              wEl.setAttribute('text-anchor', dayAnchor);
               wEl.setAttribute('dominant-baseline', 'central');
-              wEl.setAttribute('font-family', 'var(--font-calendar)');
+              wEl.setAttribute('font-family', fontStack);
               wEl.setAttribute('font-weight', '700');
               wEl.setAttribute('font-size', String(wSize));
               wEl.setAttribute('fill', wColor);
@@ -2842,27 +3179,28 @@
                     ? label.saturdayColor
                     : label.weekdayColor;
               const showHName = isHol && Boolean(label.showHolidayNames) && Boolean(cell.holidayName) && blk.canShowHolidayName;
-              const cxMm = blk.gridX + (col + 0.5) * blk.colW;
+              const cxMm = blk.gridX + (col + colRatio) * blk.colW;
+              const daySizeMm = showHName ? Math.min(blk.dayFontSizeMm * 0.9, blk.rowH * 0.48) : blk.dayFontSizeMm;
               const dEl = document.createElementNS(SVG_NS, 'text');
               dEl.setAttribute('x', String(cxMm));
-              dEl.setAttribute('y', String(blk.gridY + (row + (showHName ? 0.37 : 0.5)) * blk.rowH));
-              dEl.setAttribute('text-anchor', 'middle');
+              dEl.setAttribute('y', String(blk.gridY + (row + (showHName ? 0.36 : 0.5)) * blk.rowH));
+              dEl.setAttribute('text-anchor', dayAnchor);
               dEl.setAttribute('dominant-baseline', 'central');
-              dEl.setAttribute('font-family', 'var(--font-calendar)');
+              dEl.setAttribute('font-family', fontStack);
               dEl.setAttribute('font-weight', '500');
-              dEl.setAttribute('font-size', String(showHName ? blk.dayFontSizeMm * 0.9 : blk.dayFontSizeMm));
+              dEl.setAttribute('font-size', String(daySizeMm));
               dEl.setAttribute('fill', dColor);
               dEl.textContent = String(cell.date);
               svg.appendChild(dEl);
 
               if (showHName) {
-                const hSize = LabelFormatter.fitFontSizeToWidth(cell.holidayName, blk.colW, blk.holidayFontSizeMm, 1.0);
+                const hSize = LabelFormatter.fitFontSizeToWidth(cell.holidayName, cellFitW, blk.holidayFontSizeMm, 1.0);
                 const hEl = document.createElementNS(SVG_NS, 'text');
                 hEl.setAttribute('x', String(cxMm));
-                hEl.setAttribute('y', String(blk.gridY + (row + 0.78) * blk.rowH));
-                hEl.setAttribute('text-anchor', 'middle');
+                hEl.setAttribute('y', String(blk.gridY + (row + 0.79) * blk.rowH));
+                hEl.setAttribute('text-anchor', dayAnchor);
                 hEl.setAttribute('dominant-baseline', 'central');
-                hEl.setAttribute('font-family', 'var(--font-calendar)');
+                hEl.setAttribute('font-family', fontStack);
                 hEl.setAttribute('font-weight', '600');
                 hEl.setAttribute('font-size', String(hSize));
                 hEl.setAttribute('fill', dColor);
@@ -3613,6 +3951,38 @@
             ` : ''}
 
             <div class="field-group">
+              <div class="field-label"><span>タイポグラフィ設定</span></div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div>
+                  <div class="field-hint" style="margin-bottom:3px;">フォントスタイル</div>
+                  <select id="selFontStyle" class="select">
+                    ${Object.values(FONT_STYLE_PRESETS).map((f) => `<option value="${f.id}" ${(l.fontStyle || 'gothic') === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <div class="field-label" style="margin-bottom:2px;"><span>文字サイズ倍率</span><span id="valFontScale">${Math.round((l.fontScale || 1) * 100)}%</span></div>
+                  <input id="inpFontScale" type="range" class="range-input" min="0.8" max="1.3" step="0.05" value="${l.fontScale || 1.0}" />
+                </div>
+                <div>
+                  <div class="field-hint" style="margin-bottom:3px;">月見出しの配置</div>
+                  <div class="segmented" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
+                    <button type="button" id="btnHdrAlignLeft" class="${l.headerAlign === 'left' ? 'active' : ''}">左寄せ</button>
+                    <button type="button" id="btnHdrAlignCenter" class="${(l.headerAlign || 'center') === 'center' ? 'active' : ''}">中央</button>
+                    <button type="button" id="btnHdrAlignRight" class="${l.headerAlign === 'right' ? 'active' : ''}">右寄せ</button>
+                  </div>
+                </div>
+                <div>
+                  <div class="field-hint" style="margin-bottom:3px;">曜日・日付の配置</div>
+                  <div class="segmented" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
+                    <button type="button" id="btnDayAlignLeft" class="${l.dayAlign === 'left' ? 'active' : ''}">左寄せ</button>
+                    <button type="button" id="btnDayAlignCenter" class="${(l.dayAlign || 'center') === 'center' ? 'active' : ''}">中央</button>
+                    <button type="button" id="btnDayAlignRight" class="${l.dayAlign === 'right' ? 'active' : ''}">右寄せ</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="field-group">
               <div class="field-label"><span>文字カラー設定</span></div>
               <div class="row-2">
                 <label class="field-hint">日曜<br /><input id="colSun" type="color" value="${escapeHtml(l.sundayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
@@ -3630,6 +4000,22 @@
           body.querySelector('#chkShowHolidayNames').addEventListener('change', (e) => Store.updateLabel({ showHolidayNames: e.target.checked }));
           body.querySelector('#selWeekdayFmt').addEventListener('change', (e) => Store.updateLabel({ weekdayFormat: e.target.value }));
           body.querySelector('#selMonthFmt').addEventListener('change', (e) => Store.updateLabel({ monthFormat: e.target.value }));
+          body.querySelector('#selFontStyle').addEventListener('change', (e) => Store.updateLabel({ fontStyle: e.target.value }));
+
+          const fsInp = body.querySelector('#inpFontScale');
+          fsInp.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            body.querySelector('#valFontScale').textContent = `${Math.round(val * 100)}%`;
+            Store.updateLabel({ fontScale: val }, 'preview-only');
+          });
+          fsInp.addEventListener('change', (e) => Store.updateLabel({ fontScale: Number(e.target.value) }, 'all'));
+
+          body.querySelector('#btnHdrAlignLeft').addEventListener('click', () => Store.updateLabel({ headerAlign: 'left' }));
+          body.querySelector('#btnHdrAlignCenter').addEventListener('click', () => Store.updateLabel({ headerAlign: 'center' }));
+          body.querySelector('#btnHdrAlignRight').addEventListener('click', () => Store.updateLabel({ headerAlign: 'right' }));
+          body.querySelector('#btnDayAlignLeft').addEventListener('click', () => Store.updateLabel({ dayAlign: 'left' }));
+          body.querySelector('#btnDayAlignCenter').addEventListener('click', () => Store.updateLabel({ dayAlign: 'center' }));
+          body.querySelector('#btnDayAlignRight').addEventListener('click', () => Store.updateLabel({ dayAlign: 'right' }));
 
           body.querySelectorAll('input[data-cw]').forEach((inp) => {
             inp.addEventListener('input', (e) => Store.updateCustomWeekday(Number(inp.dataset.cw), e.target.value));
@@ -3689,6 +4075,23 @@
               ${lay.photoBorderless ? '<span class="field-hint">※フチなし時はカレンダー側の余白として適用されます</span>' : ''}
             </div>
 
+            <div class="field-group">
+              <div class="field-label"><span>写真枠の角丸</span><span id="valPhotoRadius">${lay.photoBorderless ? '0 mm (抑止中)' : `${lay.photoRadiusMm || 0} mm`}</span></div>
+              <input id="inpPhotoRadius" type="range" class="range-input" min="0" max="12" step="0.5" value="${lay.photoRadiusMm || 0}" ${lay.photoBorderless ? 'disabled' : ''} />
+              ${lay.photoBorderless ? '<span class="field-hint">※フチなし時は用紙端の角丸を自動抑止します</span>' : ''}
+            </div>
+
+            <div class="field-group">
+              <div class="field-label"><span>写真枠の枠線</span><span id="valPhotoBorderW">${(lay.photoBorderWidthMm || 0) > 0 ? `${lay.photoBorderWidthMm} mm` : 'なし'}</span></div>
+              <input id="inpPhotoBorderW" type="range" class="range-input" min="0" max="4" step="0.25" value="${lay.photoBorderWidthMm || 0}" />
+              ${lay.photoBorderless ? '<span class="field-hint">※フチなし時はカレンダーとの境界辺のみに枠線を適用します</span>' : ''}
+              <div class="field-hint" style="margin-top:4px;">枠線カラー</div>
+              <div class="swatch-row">
+                ${BORDER_COLOR_SWATCHES.map((hex) => `<button type="button" class="swatch ${(lay.photoBorderColor || '#CBD5E1').toUpperCase() === hex ? 'active' : ''}" data-bcol="${hex}" style="background:${hex};"></button>`).join('')}
+                <input id="colPhotoBorder" type="color" value="${escapeHtml(lay.photoBorderColor || '#CBD5E1')}" style="width:34px;height:24px;border:none;background:transparent;cursor:pointer;" />
+              </div>
+            </div>
+
             <label class="checkbox-row">
               <input id="chkSeparators" type="checkbox" ${lay.showSeparators ? 'checked' : ''} />
               <span>月見出しの下に区切り線を表示する</span>
@@ -3722,6 +4125,29 @@
             Store.updateLayout({ marginMm: val }, 'preview-only');
           });
           mgInp.addEventListener('change', () => Store.notify('sheet-list-only'));
+
+          const radInp = body.querySelector('#inpPhotoRadius');
+          radInp.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            body.querySelector('#valPhotoRadius').textContent = `${val} mm`;
+            Store.updateLayout({ photoRadiusMm: val }, 'preview-only');
+          });
+          radInp.addEventListener('change', (e) => Store.updateLayout({ photoRadiusMm: Number(e.target.value) }, 'all'));
+
+          const bwInp = body.querySelector('#inpPhotoBorderW');
+          bwInp.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            body.querySelector('#valPhotoBorderW').textContent = val > 0 ? `${val} mm` : 'なし';
+            Store.updateLayout({ photoBorderWidthMm: val }, 'preview-only');
+          });
+          bwInp.addEventListener('change', (e) => Store.updateLayout({ photoBorderWidthMm: Number(e.target.value) }, 'all'));
+
+          body.querySelectorAll('button[data-bcol]').forEach((btn) => {
+            btn.addEventListener('click', () => Store.updateLayout({ photoBorderColor: btn.dataset.bcol }));
+          });
+          const bcolInp = body.querySelector('#colPhotoBorder');
+          bcolInp.addEventListener('input', (e) => Store.updateLayout({ photoBorderColor: e.target.value }, 'preview-only'));
+          bcolInp.addEventListener('change', (e) => Store.updateLayout({ photoBorderColor: e.target.value }, 'all'));
 
           body.querySelector('#chkSeparators').addEventListener('change', (e) => Store.updateLayout({ showSeparators: e.target.checked }));
         },
@@ -3892,9 +4318,11 @@
           assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
           assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
           assert('escapeHtml sanitizes tags & quotes', escapeHtml('<b>"A"&\'</b>') === '&lt;b&gt;&quot;A&quot;&amp;&#39;&lt;/b&gt;');
-          assert('APP_VERSION is 1.4', APP_VERSION === '1.4');
+          assert('APP_VERSION is 1.5', APP_VERSION === '1.5');
           assert('Default showHolidays is true', Store.state.label.showHolidays === true);
           assert('Default showHolidayNames is true', Store.state.label.showHolidayNames === true);
+          assert('Default typography presets', Store.state.label.fontStyle === 'gothic' && Store.state.label.fontScale === 1.0 && Store.state.label.headerAlign === 'center' && Store.state.label.dayAlign === 'center');
+          assert('Default photo frame decoration', Store.state.layout.photoRadiusMm === 0 && Store.state.layout.photoBorderWidthMm === 0);
           assert('Default templateId is photo-top', Store.state.layout.templateId === 'photo-top');
           assert('Default photoBorderless is false', Store.state.layout.photoBorderless === false);
           assert('All presets have Japanese shortLabel', Object.values(CANVAS_PRESETS).every((p) => typeof p.shortLabel === 'string' && p.shortLabel.length > 0));
@@ -4172,6 +4600,79 @@
             }
             holCanvas.width = 0;
             holCanvas.height = 0;
+          }
+
+          // 9. タイポグラフィ強化＆写真枠装飾テスト (v1.5)
+          for (const fKey of ['gothic', 'mincho', 'rounded', 'serif', 'mono']) {
+            assert(`Font preset ${fKey} stack non-empty`, LabelFormatter.getFontStack({ fontStyle: fKey }).length > 0);
+          }
+          assert('Font preset fallback to gothic', LabelFormatter.getFontStack({ fontStyle: 'unknown' }) === FONT_STYLE_PRESETS.gothic.stack);
+
+          const gSmall = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, fontScale: 0.8 });
+          const gMid = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, fontScale: 1.0 });
+          const gBig = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, fontScale: 1.3 });
+          assert('fontScale monotonic & clamped', gSmall.blocks[0].dayFontSizeMm < gMid.blocks[0].dayFontSizeMm && gMid.blocks[0].dayFontSizeMm < gBig.blocks[0].dayFontSizeMm && gBig.blocks[0].dayFontSizeMm <= gBig.blocks[0].rowH * 0.78 + 0.001);
+
+          // フチあり/フチなし × 4方向の写真枠スタイル安全制御検証
+          const a4 = CANVAS_PRESETS.a4;
+          const bordFull = LayoutEngine.computeSheetLayout(a4, { ...Store.state.layout, templateId: 'photo-top', photoBorderless: false, photoRadiusMm: 8, photoBorderWidthMm: 2 }, '1m', [1]);
+          assert('Bordered photoFrameStyle has 4 rounded corners & full border', bordFull.photoStyle.radii.tl === 8 && bordFull.photoStyle.radii.br === 8 && bordFull.photoStyle.isFullBorder === true);
+
+          for (const [tpl, expectedEdge] of [
+            ['photo-top', 'bottom'],
+            ['photo-bottom', 'top'],
+            ['photo-left', 'right'],
+            ['photo-right', 'left']
+          ]) {
+            const blGeom = LayoutEngine.computeSheetLayout(a4, { ...Store.state.layout, templateId: tpl, photoBorderless: true, photoRadiusMm: 10, photoBorderWidthMm: 2 }, '1m', [1]);
+            const bs = blGeom.photoStyle;
+            assert(`Borderless ${tpl} suppresses corners`, bs.maxRadiusMm === 0 && !bs.isFullBorder);
+            const activeCount = ['top', 'right', 'bottom', 'left'].filter((k) => bs.edges[k]).length;
+            assert(`Borderless ${tpl} activates only inner edge ${expectedEdge}`, activeCount === 1 && bs.edges[expectedEdge] === true);
+          }
+
+          // PurePdfBuilder ベクター角丸枠線生成検証
+          const roundedBorderPdf = PurePdfBuilder.buildPdf([
+            {
+              widthPt: Units.mmToPt(210),
+              heightPt: Units.mmToPt(297),
+              bgRgb: { r: 1, g: 1, b: 1 },
+              photoBorder: {
+                xPt: Units.mmToPt(11),
+                yPt: Units.mmToPt(130),
+                wPt: Units.mmToPt(188),
+                hPt: Units.mmToPt(156),
+                rPt: Units.mmToPt(7),
+                widthPt: Units.mmToPt(2),
+                rgb: { r: 0.06, g: 0.09, b: 0.16 }
+              }
+            }
+          ]);
+          const roundedPdfTxt = new TextDecoder().decode(roundedBorderPdf);
+          assert('PurePdf v2 emits cubic bezier rounded photoBorder', roundedPdfTxt.includes(' c\n') && roundedPdfTxt.includes('h\nS\n'));
+
+          // 実ピクセル確認 (明朝 + 125% + 左見出し + 右日付配置)
+          {
+            const typCanvas = document.createElement('canvas');
+            typCanvas.width = 760;
+            const tctx = typCanvas.getContext('2d', { willReadFrequently: true });
+            const typState = {
+              year: 2027,
+              canvas: { widthMm: 210, heightMm: 297, dpi: 300, backgroundColor: '#FFFFFF' },
+              layout: { ...Store.state.layout, photoRadiusMm: 8, photoBorderWidthMm: 2 },
+              label: { ...Store.state.label, fontStyle: 'mincho', fontScale: 1.25, headerAlign: 'left', dayAlign: 'right' }
+            };
+            const typGeom = LayoutEngine.computeSheetLayout(typState.canvas, typState.layout, '1m', [3], typState.label);
+            const ca = typGeom.calendarArea;
+            const pxPerMm = typCanvas.width / ca.w;
+            typCanvas.height = Math.max(1, Math.round(ca.h * pxPerMm));
+            tctx.fillStyle = '#FFFFFF';
+            tctx.fillRect(0, 0, typCanvas.width, typCanvas.height);
+            CanvasRenderer.drawCalendarBlocks(tctx, typGeom, typState, pxPerMm, ca.x, ca.y, { drawSeparators: false });
+            const tblk = typGeom.blocks[0];
+            assert('Left-aligned header draws on left half', hasNonWhitePixel(tctx, 0, 0, (tblk.w * 0.45) * pxPerMm, (tblk.separatorY - tblk.y) * pxPerMm));
+            typCanvas.width = 0;
+            typCanvas.height = 0;
           }
 
           return { total: results.length, passed: results.length, results };
