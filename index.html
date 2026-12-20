@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CalenderFramer v1.5 - 写真カレンダー制作スタジオ</title>
+  <title>CalenderFramer v1.6 - 写真カレンダー制作スタジオ</title>
   <style>
     /* ==========================================================================
        1. デザインシステム変数 & ベーススタイル
@@ -236,6 +236,21 @@
     .btn-danger:hover:not(:disabled) {
       background: rgba(239, 68, 68, 0.28);
     }
+    .btn-toggle.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #7dd3fc;
+    }
+    .history-btn-group {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .history-btn-group .btn {
+      padding: 5px 8px;
+      font-size: 13px;
+      line-height: 1;
+    }
 
     .segmented {
       display: inline-flex;
@@ -356,6 +371,11 @@
       min-width: 0;
       max-width: 240px;
     }
+    @media (max-width: 1380px) {
+      .summary-pill {
+        display: none;
+      }
+    }
 
     .badge {
       display: inline-flex;
@@ -418,6 +438,15 @@
     .sheet-card.drag-over {
       border-color: var(--ok);
       background: var(--ok-soft);
+    }
+    .sheet-card.dragging {
+      opacity: 0.48;
+      border-style: dashed;
+    }
+    .sheet-card.swap-target {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: inset 0 0 0 1px var(--accent);
     }
 
     .sheet-thumb {
@@ -819,6 +848,98 @@
       color: var(--text-secondary);
     }
 
+    .inspector-details {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.36);
+      overflow: hidden;
+    }
+    .inspector-details > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+      background: rgba(30, 41, 59, 0.55);
+    }
+    .inspector-details > summary::-webkit-details-marker {
+      display: none;
+    }
+    .inspector-details > summary::after {
+      content: '▸';
+      font-size: 11px;
+      color: var(--text-muted);
+      transition: transform 0.14s;
+    }
+    .inspector-details[open] > summary::after {
+      transform: rotate(90deg);
+    }
+    .inspector-details[open] > summary {
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .inspector-details-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .quality-check-panel {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.55);
+      overflow: hidden;
+    }
+    .quality-check-header {
+      padding: 7px 10px;
+      background: rgba(30, 41, 59, 0.72);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      gap: 8px;
+    }
+    .quality-check-list {
+      max-height: 170px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .quality-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+      font-size: 11px;
+    }
+    .quality-row:last-child {
+      border-bottom: none;
+    }
+    .quality-row-title {
+      min-width: 0;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-secondary);
+    }
+    .quality-row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
     /* ==========================================================================
        7. モーダル & トースト通知
        ========================================================================== */
@@ -923,7 +1044,12 @@
         <div class="brand">
           <div class="brand-icon">CF</div>
           <span>CalenderFramer</span>
-          <span class="version-badge">v1.5</span>
+          <span class="version-badge">v1.6</span>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="history-btn-group" role="group" aria-label="履歴操作">
+          <button type="button" id="btnUndo" class="btn" title="元に戻す (Ctrl+Z)" aria-label="元に戻す" disabled>↩</button>
+          <button type="button" id="btnRedo" class="btn" title="やり直す (Ctrl+Y)" aria-label="やり直す" disabled>↪</button>
         </div>
         <div class="toolbar-divider"></div>
         <label class="toolbar-group toolbar-group-fixed" style="gap:6px;">
@@ -980,6 +1106,7 @@
           </div>
           <div class="toolbar-group">
             <span id="stageZoomInfo" class="field-hint">写真をドラッグして位置調整・ホイールで拡大縮小</span>
+            <button type="button" id="btnTogglePrintGuides" class="btn btn-sm btn-toggle" aria-pressed="false" title="プレビュー上に安全マージン・断裁ガイドを表示（書き出しには含まれません）">印刷ガイド</button>
             <button type="button" id="btnStageResetPhoto" class="btn btn-sm">位置リセット</button>
           </div>
         </div>
@@ -1036,7 +1163,8 @@
       /* ========================================================================
        * 1. 定数・プリセット定義 & 共通サニタイザ
        * ======================================================================== */
-      const APP_VERSION = '1.5';
+      const APP_VERSION = '1.6';
+      const MAX_HISTORY = 30;
       const MAX_CANVAS_DIM = 8192;
       const MAX_CANVAS_PIXELS = 50000000;
       const PREVIEW_MAX_EDGE_PX = 1600;
@@ -1069,7 +1197,6 @@
           stack: '"Cascadia Mono", "Consolas", "BIZ UDGothic", "Yu Gothic UI", "Meiryo", monospace'
         }
       };
-      const CALENDAR_FONT_STACK = FONT_STYLE_PRESETS.gothic.stack;
 
       /** HTML特殊文字を安全にエスケープする (V1-BUG-05) */
       const escapeHtml = (str) =>
@@ -1141,11 +1268,6 @@
         },
         mmToPt(mm) {
           return (mm / 25.4) * 72;
-        },
-        /** 左上原点(mm)の中央YをPDF左下原点ベースラインY(pt)へ変換 */
-        toPdfBaselineY(centerYMm, fontSizePt, pageHeightMm) {
-          const centerPt = this.mmToPt(pageHeightMm - centerYMm);
-          return centerPt - fontSizePt * 0.35;
         },
         toPdfRectY(topYMm, heightMm, pageHeightMm) {
           return this.mmToPt(pageHeightMm - topYMm - heightMm);
@@ -1395,6 +1517,151 @@
        * 5. LayoutEngine: mm単位の単一幾何計算エンジン (A-3, B-5, BUG-01, BUG-10, v1.5装飾対応)
        * ======================================================================== */
       const LayoutEngine = {
+        /**
+         * プレビュー専用の印刷・断裁・安全マージンガイド幾何算出 (v1.6)
+         * @param {{ widthMm: number, heightMm: number, bleedMm?: number }} canvasConfig
+         * @param {{ safeMarginMm?: number }} viewConfig
+         */
+        computePrintGuides(canvasConfig, viewConfig = null) {
+          const W = canvasConfig.widthMm;
+          const H = canvasConfig.heightMm;
+          const bleed = Math.max(0, Number(canvasConfig.bleedMm) || 0);
+          const safe = PhotoTransformMath.clamp(Number(viewConfig?.safeMarginMm) || 3, 1, 15);
+
+          const trimRect = {
+            x: bleed,
+            y: bleed,
+            w: Math.max(0, W - bleed * 2),
+            h: Math.max(0, H - bleed * 2)
+          };
+          const safeInset = bleed + safe;
+          const safeRect = {
+            x: safeInset,
+            y: safeInset,
+            w: Math.max(0, W - safeInset * 2),
+            h: Math.max(0, H - safeInset * 2)
+          };
+
+          const markLen = Math.max(2.5, Math.min(5, Math.min(W, H) * 0.04));
+          const trimMarks = [
+            // 左上
+            { x1: trimRect.x, y1: trimRect.y, x2: trimRect.x + markLen, y2: trimRect.y },
+            { x1: trimRect.x, y1: trimRect.y, x2: trimRect.x, y2: trimRect.y + markLen },
+            // 右上
+            { x1: trimRect.x + trimRect.w - markLen, y1: trimRect.y, x2: trimRect.x + trimRect.w, y2: trimRect.y },
+            { x1: trimRect.x + trimRect.w, y1: trimRect.y, x2: trimRect.x + trimRect.w, y2: trimRect.y + markLen },
+            // 左下
+            { x1: trimRect.x, y1: trimRect.y + trimRect.h - markLen, x2: trimRect.x, y2: trimRect.y + trimRect.h },
+            { x1: trimRect.x, y1: trimRect.y + trimRect.h, x2: trimRect.x + markLen, y2: trimRect.y + trimRect.h },
+            // 右下
+            { x1: trimRect.x + trimRect.w - markLen, y1: trimRect.y + trimRect.h, x2: trimRect.x + trimRect.w, y2: trimRect.y + trimRect.h },
+            { x1: trimRect.x + trimRect.w, y1: trimRect.y + trimRect.h - markLen, x2: trimRect.x + trimRect.w, y2: trimRect.y + trimRect.h }
+          ];
+
+          return {
+            bleedMm: bleed,
+            safeMarginMm: safe,
+            trimRect,
+            safeRect,
+            trimMarks
+          };
+        },
+
+        /**
+         * SVGプレビュー・JPG Canvas・PDFカレンダー層で完全共有する描画モデル算出 (v1.6 リファクタリング)
+         */
+        computeBlockRenderModel(blk, state) {
+          const { label, layout, year } = state;
+          const fontStack = LabelFormatter.getFontStack(label);
+          const headerAlign = label.headerAlign || 'center';
+          const dayAlign = label.dayAlign || 'center';
+          const headerAnchor = headerAlign === 'left' ? 'start' : headerAlign === 'right' ? 'end' : 'middle';
+          const dayAnchor = dayAlign === 'left' ? 'start' : dayAlign === 'right' ? 'end' : 'middle';
+          const colRatio = dayAlign === 'left' ? 0.14 : dayAlign === 'right' ? 0.86 : 0.5;
+          const cellFitW = blk.colW * (dayAlign === 'center' ? 1.0 : 0.82);
+
+          const headerText = LabelFormatter.getMonthLabel(blk.month, label, year);
+          const headerFitMm = blk.w * (headerAlign === 'center' ? 1.0 : 0.94);
+          const headerXMm = headerAlign === 'left'
+            ? blk.x + blk.colW * 0.15
+            : headerAlign === 'right'
+              ? blk.x + blk.w - blk.colW * 0.15
+              : blk.headerCenterX;
+
+          const weekdayLabels = LabelFormatter.getWeekdayLabels(label);
+          const weekdays = [];
+          for (let col = 0; col < 7; col++) {
+            const dow = label.weekStart === 'monday' ? (col + 1) % 7 : col;
+            const color = dow === 0 ? label.sundayColor : dow === 6 ? label.saturdayColor : label.weekdayColor;
+            weekdays.push({
+              col,
+              text: weekdayLabels[col],
+              xMm: blk.gridX + (col + colRatio) * blk.colW,
+              yMm: blk.weekdayCenterY,
+              baseFontSizeMm: blk.weekdayFontSizeMm,
+              maxWidthMm: cellFitW,
+              color
+            });
+          }
+
+          const rawCells = CalendarGenerator.generateMonthGrid(year, blk.month, label.weekStart, Boolean(label.showHolidays));
+          const days = [];
+          for (let i = 0; i < rawCells.length; i++) {
+            const cell = rawCells[i];
+            if (cell.date === null) continue;
+            const col = i % 7;
+            const row = Math.floor(i / 7);
+            const isHol = Boolean(label.showHolidays && cell.isHoliday);
+            const color = isHol
+              ? (label.holidayColor || label.sundayColor)
+              : cell.dayOfWeek === 0
+                ? label.sundayColor
+                : cell.dayOfWeek === 6
+                  ? label.saturdayColor
+                  : label.weekdayColor;
+            const showHolidayName = isHol && Boolean(label.showHolidayNames) && Boolean(cell.holidayName) && blk.canShowHolidayName;
+            days.push({
+              col,
+              row,
+              date: cell.date,
+              text: String(cell.date),
+              xMm: blk.gridX + (col + colRatio) * blk.colW,
+              yMm: blk.gridY + (row + (showHolidayName ? 0.36 : 0.5)) * blk.rowH,
+              fontSizeMm: showHolidayName ? Math.min(blk.dayFontSizeMm * 0.9, blk.rowH * 0.48) : blk.dayFontSizeMm,
+              color,
+              isHoliday: isHol,
+              showHolidayName,
+              holidayName: showHolidayName ? cell.holidayName : '',
+              holidayYMm: blk.gridY + (row + 0.79) * blk.rowH,
+              holidayBaseFontSizeMm: blk.holidayFontSizeMm,
+              holidayMaxWidthMm: cellFitW
+            });
+          }
+
+          return {
+            fontStack,
+            headerAlign,
+            dayAlign,
+            headerAnchor,
+            dayAnchor,
+            header: {
+              text: headerText,
+              xMm: headerXMm,
+              yMm: blk.headerCenterY,
+              baseFontSizeMm: blk.headerFontSizeMm,
+              maxWidthMm: headerFitMm,
+              color: label.weekdayColor
+            },
+            separator: layout.showSeparators ? {
+              x1Mm: blk.x,
+              yMm: blk.separatorY,
+              x2Mm: blk.x + blk.w
+            } : null,
+            weekdays,
+            days
+          };
+        },
+
         /**
          * フチあり/フチなしに応じた写真枠の安全な角丸・枠線スタイルを算出 (v1.5)
          */
@@ -2221,89 +2488,73 @@
         },
 
         /**
-         * JPG出力・PDFカレンダーレイヤー出力で完全共通のカレンダー文字ブロック描画
+         * JPG出力・PDFカレンダーレイヤー出力で完全共通のカレンダー文字ブロック描画 (v1.6モデル共通化)
          */
         drawCalendarBlocks(ctx, geom, state, pxPerMm, originXMm = 0, originYMm = 0, options = {}) {
-          const { label, layout, year } = state;
-          const weekdays = LabelFormatter.getWeekdayLabels(label);
-          const fontStack = LabelFormatter.getFontStack(label);
-          const headerAlign = label.headerAlign || 'center';
-          const dayAlign = label.dayAlign || 'center';
-          const colRatio = dayAlign === 'left' ? 0.14 : dayAlign === 'right' ? 0.86 : 0.5;
           const drawSeparators = options.drawSeparators !== false;
           ctx.save();
           ctx.textBaseline = 'middle';
 
           for (const blk of geom.blocks) {
-            const titleText = LabelFormatter.getMonthLabel(blk.month, label, year);
-            const titleFitMm = blk.w * (headerAlign === 'center' ? 1.0 : 0.94);
-            const titlePx = this.fitCanvasFontPx(ctx, titleText, titleFitMm * pxPerMm, blk.headerFontSizeMm * pxPerMm, 700, fontStack);
-            const headerXMm = headerAlign === 'left'
-              ? blk.x + blk.colW * 0.15
-              : headerAlign === 'right'
-                ? blk.x + blk.w - blk.colW * 0.15
-                : blk.headerCenterX;
-            ctx.textAlign = headerAlign;
-            ctx.fillStyle = label.weekdayColor;
-            ctx.font = `700 ${titlePx}px ${fontStack}`;
-            ctx.fillText(titleText, (headerXMm - originXMm) * pxPerMm, (blk.headerCenterY - originYMm) * pxPerMm);
+            const m = LayoutEngine.computeBlockRenderModel(blk, state);
+            const titlePx = this.fitCanvasFontPx(
+              ctx,
+              m.header.text,
+              m.header.maxWidthMm * pxPerMm,
+              m.header.baseFontSizeMm * pxPerMm,
+              700,
+              m.fontStack
+            );
+            ctx.textAlign = m.headerAlign;
+            ctx.fillStyle = m.header.color;
+            ctx.font = `700 ${titlePx}px ${m.fontStack}`;
+            ctx.fillText(m.header.text, (m.header.xMm - originXMm) * pxPerMm, (m.header.yMm - originYMm) * pxPerMm);
 
-            if (drawSeparators && layout.showSeparators) {
+            if (drawSeparators && m.separator) {
               ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
               ctx.lineWidth = Math.max(1, 0.2 * pxPerMm);
               ctx.beginPath();
-              ctx.moveTo((blk.x - originXMm) * pxPerMm, (blk.separatorY - originYMm) * pxPerMm);
-              ctx.lineTo((blk.x + blk.w - originXMm) * pxPerMm, (blk.separatorY - originYMm) * pxPerMm);
+              ctx.moveTo((m.separator.x1Mm - originXMm) * pxPerMm, (m.separator.yMm - originYMm) * pxPerMm);
+              ctx.lineTo((m.separator.x2Mm - originXMm) * pxPerMm, (m.separator.yMm - originYMm) * pxPerMm);
               ctx.stroke();
             }
 
             // 曜日ヘッダ
-            const cellFitW = blk.colW * (dayAlign === 'center' ? 1.0 : 0.82);
-            ctx.textAlign = dayAlign;
-            for (let col = 0; col < 7; col++) {
-              const wLabel = weekdays[col];
-              const dow = label.weekStart === 'monday' ? (col + 1) % 7 : col;
-              const wColor = dow === 0 ? label.sundayColor : dow === 6 ? label.saturdayColor : label.weekdayColor;
-              const wPx = this.fitCanvasFontPx(ctx, wLabel, cellFitW * pxPerMm, blk.weekdayFontSizeMm * pxPerMm, 700, fontStack);
-              ctx.fillStyle = wColor;
-              ctx.font = `700 ${wPx}px ${fontStack}`;
-              ctx.fillText(
-                wLabel,
-                (blk.gridX + (col + colRatio) * blk.colW - originXMm) * pxPerMm,
-                (blk.weekdayCenterY - originYMm) * pxPerMm
+            ctx.textAlign = m.dayAlign;
+            for (const wd of m.weekdays) {
+              const wPx = this.fitCanvasFontPx(
+                ctx,
+                wd.text,
+                wd.maxWidthMm * pxPerMm,
+                wd.baseFontSizeMm * pxPerMm,
+                700,
+                m.fontStack
               );
+              ctx.fillStyle = wd.color;
+              ctx.font = `700 ${wPx}px ${m.fontStack}`;
+              ctx.fillText(wd.text, (wd.xMm - originXMm) * pxPerMm, (wd.yMm - originYMm) * pxPerMm);
             }
 
             // 日付セル (固定6週 + 日本の祝日対応)
-            const cells = CalendarGenerator.generateMonthGrid(year, blk.month, label.weekStart, Boolean(label.showHolidays));
-            const dayPx = Math.max(3, blk.dayFontSizeMm * pxPerMm);
-            const hBasePx = Math.max(3, blk.holidayFontSizeMm * pxPerMm);
-            for (let i = 0; i < cells.length; i++) {
-              const cell = cells[i];
-              if (cell.date === null) continue;
-              const col = i % 7;
-              const row = Math.floor(i / 7);
-              const cx = (blk.gridX + (col + colRatio) * blk.colW - originXMm) * pxPerMm;
-              const isHol = Boolean(label.showHolidays && cell.isHoliday);
-              const dColor = isHol
-                ? (label.holidayColor || label.sundayColor)
-                : cell.dayOfWeek === 0
-                  ? label.sundayColor
-                  : cell.dayOfWeek === 6
-                    ? label.saturdayColor
-                    : label.weekdayColor;
-              const showHName = isHol && Boolean(label.showHolidayNames) && Boolean(cell.holidayName) && blk.canShowHolidayName;
-              const cy = (blk.gridY + (row + (showHName ? 0.36 : 0.5)) * blk.rowH - originYMm) * pxPerMm;
-              const drawnDayPx = showHName ? Math.min(dayPx * 0.9, blk.rowH * 0.48 * pxPerMm) : dayPx;
-              ctx.fillStyle = dColor;
-              ctx.font = `500 ${drawnDayPx}px ${fontStack}`;
-              ctx.fillText(String(cell.date), cx, cy);
+            for (const day of m.days) {
+              const cx = (day.xMm - originXMm) * pxPerMm;
+              const cy = (day.yMm - originYMm) * pxPerMm;
+              const drawnDayPx = Math.max(3, day.fontSizeMm * pxPerMm);
+              ctx.fillStyle = day.color;
+              ctx.font = `500 ${drawnDayPx}px ${m.fontStack}`;
+              ctx.fillText(day.text, cx, cy);
 
-              if (showHName) {
-                const hPx = this.fitCanvasFontPx(ctx, cell.holidayName, cellFitW * pxPerMm, hBasePx, 600, fontStack);
-                const hy = (blk.gridY + (row + 0.79) * blk.rowH - originYMm) * pxPerMm;
-                ctx.font = `600 ${hPx}px ${fontStack}`;
-                ctx.fillText(cell.holidayName, cx, hy);
+              if (day.showHolidayName) {
+                const hPx = this.fitCanvasFontPx(
+                  ctx,
+                  day.holidayName,
+                  day.holidayMaxWidthMm * pxPerMm,
+                  Math.max(3, day.holidayBaseFontSizeMm * pxPerMm),
+                  600,
+                  m.fontStack
+                );
+                ctx.font = `600 ${hPx}px ${m.fontStack}`;
+                ctx.fillText(day.holidayName, cx, (day.holidayYMm - originYMm) * pxPerMm);
               }
             }
           }
@@ -2693,7 +2944,225 @@
       };
 
       /* ========================================================================
-       * 12. Store: アプリ状態管理 & 方式切替時の写真保全 (A-1, A-4, BUG-11)
+       * 11.5 QualityChecker & HistoryManager: 書き出し前品質チェック & Undo/Redo (v1.6)
+       * ======================================================================== */
+      const QualityChecker = {
+        /**
+         * 対象シート群の写真配置・実効DPIを横断検査する (v1.6)
+         */
+        analyzeSheets(state, scope = 'all') {
+          const targets = scope === 'single'
+            ? [state.sheets[state.selectedSheetIndex] || state.sheets[0]]
+            : state.sheets;
+          const safe = Units.getSafeCanvasSize(state.canvas.widthMm, state.canvas.heightMm, state.canvas.dpi);
+          const items = [];
+          let okCount = 0;
+          let warnCount = 0;
+          let dangerCount = 0;
+          let emptyCount = 0;
+
+          for (const sheet of targets) {
+            const title = `#${sheet.sheetIndex + 1} ${LabelFormatter.getSheetShortTitle(sheet.months, state.label)}`;
+            const asset = sheet.photoId ? state.photoAssets.get(sheet.photoId) : null;
+            if (!asset) {
+              emptyCount++;
+              warnCount++;
+              items.push({
+                sheetIndex: sheet.sheetIndex,
+                title,
+                code: 'no-photo',
+                level: 'warn',
+                badgeText: '写真未設定',
+                detail: '白紙枠として出力されます',
+                effectiveDpi: null
+              });
+              continue;
+            }
+            const geom = LayoutEngine.computeSheetLayout(state.canvas, state.layout, state.mode, sheet.months, state.label);
+            const place = PhotoTransformMath.computePlacement(geom.photoFrame, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+            const st = PhotoTransformMath.getDpiStatus(place.effectiveDpi, state.canvas.dpi);
+            if (st.level === 'danger') {
+              dangerCount++;
+              items.push({
+                sheetIndex: sheet.sheetIndex,
+                title,
+                code: 'low-dpi-danger',
+                level: 'danger',
+                badgeText: `${place.effectiveDpi} dpi`,
+                detail: `解像度不足 (${asset.name})`,
+                effectiveDpi: place.effectiveDpi
+              });
+            } else if (st.level === 'warn') {
+              warnCount++;
+              items.push({
+                sheetIndex: sheet.sheetIndex,
+                title,
+                code: 'low-dpi-warn',
+                level: 'warn',
+                badgeText: `${place.effectiveDpi} dpi`,
+                detail: `やや低め (${asset.name})`,
+                effectiveDpi: place.effectiveDpi
+              });
+            } else {
+              okCount++;
+              items.push({
+                sheetIndex: sheet.sheetIndex,
+                title,
+                code: 'ok',
+                level: 'ok',
+                badgeText: `${place.effectiveDpi} dpi`,
+                detail: `良好 (${asset.name})`,
+                effectiveDpi: place.effectiveDpi
+              });
+            }
+          }
+
+          return {
+            totalSheets: targets.length,
+            okCount,
+            warnCount,
+            dangerCount,
+            emptyCount,
+            isCanvasClamped: safe.isClamped,
+            safeWidthPx: safe.widthPx,
+            safeHeightPx: safe.heightPx,
+            items
+          };
+        }
+      };
+
+      const cloneAssignments = (arr) =>
+        Array.isArray(arr)
+          ? arr.map((a) => ({ photoId: a.photoId, photoTransform: { ...a.photoTransform } }))
+          : null;
+
+      const HistoryManager = {
+        maxSize: MAX_HISTORY,
+        past: [],
+        future: [],
+        pendingBefore: null,
+        _wheelTimer: null,
+
+        /** Undo/Redo対象となるシリアライズ可能状態のみを抽出・深コピー */
+        captureSnapshot(state) {
+          const syncedMode = state.sheets.map((s) => ({
+            photoId: s.photoId,
+            photoTransform: { ...s.photoTransform }
+          }));
+          const byMode = {
+            '1m': cloneAssignments(state.assignmentsByMode['1m']),
+            '2m': cloneAssignments(state.assignmentsByMode['2m']),
+            '3m': cloneAssignments(state.assignmentsByMode['3m'])
+          };
+          byMode[state.mode] = syncedMode;
+          return {
+            year: state.year,
+            mode: state.mode,
+            selectedSheetIndex: state.selectedSheetIndex,
+            canvas: { ...state.canvas },
+            label: {
+              ...state.label,
+              customWeekdays: [...state.label.customWeekdays],
+              customMonths: [...state.label.customMonths]
+            },
+            layout: { ...state.layout },
+            photoOrder: [...state.photoOrder],
+            assignmentsByMode: byMode
+          };
+        },
+
+        snapshotsEqual(a, b) {
+          return JSON.stringify(a) === JSON.stringify(b);
+        },
+
+        pushSnapshot(snap) {
+          if (!snap) return false;
+          if (this.past.length > 0 && this.snapshotsEqual(this.past[this.past.length - 1], snap)) {
+            return false;
+          }
+          this.past.push(snap);
+          if (this.past.length > this.maxSize) {
+            this.past.shift();
+          }
+          this.future = [];
+          return true;
+        },
+
+        beginTransaction(state) {
+          if (!this.pendingBefore) {
+            this.pendingBefore = this.captureSnapshot(state);
+          }
+        },
+
+        commitTransaction(state) {
+          if (!this.pendingBefore) return false;
+          const before = this.pendingBefore;
+          this.pendingBefore = null;
+          const after = this.captureSnapshot(state);
+          if (this.snapshotsEqual(before, after)) return false;
+          return this.pushSnapshot(before);
+        },
+
+        cancelTransaction() {
+          this.pendingBefore = null;
+        },
+
+        scheduleWheelCommit(state, onCommitted) {
+          this.beginTransaction(state);
+          if (this._wheelTimer) clearTimeout(this._wheelTimer);
+          this._wheelTimer = setTimeout(() => {
+            this._wheelTimer = null;
+            if (this.commitTransaction(state) && typeof onCommitted === 'function') {
+              onCommitted();
+            }
+          }, 350);
+        },
+
+        canUndo() {
+          return this.past.length > 0;
+        },
+
+        canRedo() {
+          return this.future.length > 0;
+        },
+
+        collectReferencedPhotoIds(state) {
+          const ids = new Set();
+          const addFromSnap = (s) => {
+            if (!s) return;
+            for (const id of s.photoOrder || []) ids.add(id);
+            const bm = s.assignmentsByMode || {};
+            for (const k of Object.keys(bm)) {
+              const arr = bm[k];
+              if (!Array.isArray(arr)) continue;
+              for (const item of arr) {
+                if (item && item.photoId) ids.add(item.photoId);
+              }
+            }
+          };
+          addFromSnap(state);
+          for (const s of state.sheets || []) {
+            if (s.photoId) ids.add(s.photoId);
+          }
+          for (const s of this.past) addFromSnap(s);
+          for (const s of this.future) addFromSnap(s);
+          if (this.pendingBefore) addFromSnap(this.pendingBefore);
+          return ids;
+        },
+
+        reset() {
+          if (this._wheelTimer) {
+            clearTimeout(this._wheelTimer);
+            this._wheelTimer = null;
+          }
+          this.past = [];
+          this.future = [];
+          this.pendingBefore = null;
+        }
+      };
+
+      /* ========================================================================
+       * 12. Store: アプリ状態管理 & 方式切替時の写真保全 (A-1, A-4, BUG-11, v1.6)
        * ======================================================================== */
       const createEmptyAssignments = (count) =>
         Array.from({ length: count }, () => ({
@@ -2706,6 +3175,10 @@
         mode: '1m',
         selectedSheetIndex: 0,
         activeTab: 'canvas',
+        view: {
+          showPrintGuides: false,
+          safeMarginMm: 3
+        },
         canvas: {
           presetId: 'a4',
           widthMm: 210,
@@ -2713,7 +3186,8 @@
           orientation: 'portrait',
           dpi: 300,
           displayUnit: 'mm',
-          backgroundColor: '#FFFFFF'
+          backgroundColor: '#FFFFFF',
+          bleedMm: 0
         },
         label: {
           weekStart: 'sunday',
@@ -2772,6 +3246,7 @@
       const Store = {
         state: createInitialState(),
         listeners: new Set(),
+        _assetArchive: new Map(),
 
         subscribe(fn) {
           this.listeners.add(fn);
@@ -2780,6 +3255,88 @@
         notify(scope = 'all') {
           for (const fn of this.listeners) fn(this.state, scope);
         },
+        recordUndoPoint() {
+          HistoryManager.pushSnapshot(HistoryManager.captureSnapshot(this.state));
+          this.gcRetiredAssets();
+        },
+        restoreSnapshot(snap) {
+          if (!snap) return;
+          this.state.year = snap.year;
+          this.state.mode = snap.mode;
+          this.state.canvas = { ...snap.canvas };
+          this.state.label = {
+            ...snap.label,
+            customWeekdays: [...snap.label.customWeekdays],
+            customMonths: [...snap.label.customMonths]
+          };
+          this.state.layout = { ...snap.layout };
+          this.state.photoOrder = [...snap.photoOrder];
+          this.state.assignmentsByMode = {
+            '1m': cloneAssignments(snap.assignmentsByMode['1m']),
+            '2m': cloneAssignments(snap.assignmentsByMode['2m']),
+            '3m': cloneAssignments(snap.assignmentsByMode['3m'])
+          };
+          const activeAssignments = this.state.assignmentsByMode[snap.mode] || createEmptyAssignments(MODE_SPECS[snap.mode].sheetCount);
+          this.state.sheets = buildSheetsForMode(snap.mode, activeAssignments);
+          this.state.selectedSheetIndex = PhotoTransformMath.clamp(snap.selectedSheetIndex, 0, Math.max(0, this.state.sheets.length - 1));
+
+          // ソフト削除済みアセットを必要に応じて復帰
+          for (const id of this.state.photoOrder) {
+            if (!this.state.photoAssets.has(id) && this._assetArchive.has(id)) {
+              this.state.photoAssets.set(id, this._assetArchive.get(id));
+              this._assetArchive.delete(id);
+            }
+          }
+          for (const s of this.state.sheets) {
+            if (s.photoId && !this.state.photoAssets.has(s.photoId) && this._assetArchive.has(s.photoId)) {
+              this.state.photoAssets.set(s.photoId, this._assetArchive.get(s.photoId));
+              this._assetArchive.delete(s.photoId);
+            }
+          }
+        },
+        gcRetiredAssets() {
+          if (this._assetArchive.size === 0) return;
+          const referenced = HistoryManager.collectReferencedPhotoIds(this.state);
+          for (const [id, asset] of this._assetArchive.entries()) {
+            if (referenced.has(id)) continue;
+            if (asset) {
+              try {
+                URL.revokeObjectURL(asset.originalUrl);
+                if (asset.previewUrl !== asset.originalUrl) URL.revokeObjectURL(asset.previewUrl);
+              } catch {
+                // テスト用ダミーURL等は無視
+              }
+            }
+            this._assetArchive.delete(id);
+          }
+        },
+        undo() {
+          HistoryManager.commitTransaction(this.state);
+          if (!HistoryManager.canUndo()) return false;
+          const current = HistoryManager.captureSnapshot(this.state);
+          const prev = HistoryManager.past.pop();
+          HistoryManager.future.push(current);
+          this.restoreSnapshot(prev);
+          this.notify('all');
+          return true;
+        },
+        redo() {
+          if (!HistoryManager.canRedo()) return false;
+          const current = HistoryManager.captureSnapshot(this.state);
+          const next = HistoryManager.future.pop();
+          HistoryManager.past.push(current);
+          this.restoreSnapshot(next);
+          this.notify('all');
+          return true;
+        },
+        setShowPrintGuides(show) {
+          this.state.view.showPrintGuides = Boolean(show);
+          this.notify('all');
+        },
+        setSafeMarginMm(mm) {
+          this.state.view.safeMarginMm = PhotoTransformMath.clamp(Number(mm) || 3, 1, 15);
+          this.notify('all');
+        },
         syncCurrentAssignments() {
           this.state.assignmentsByMode[this.state.mode] = this.state.sheets.map((s) => ({
             photoId: s.photoId,
@@ -2787,12 +3344,15 @@
           }));
         },
         setYear(year) {
+          if (this.state.year === year) return;
+          this.recordUndoPoint();
           this.state.year = year;
           this.notify('all');
         },
         /** 方式切替：既存写真割り当てを保全し、表示中の月を含むシートへ追従 (A-4, V1-BUG-07, BUG-11) */
         setMode(nextMode) {
           if (this.state.mode === nextMode) return;
+          this.recordUndoPoint();
           this.syncCurrentAssignments();
 
           const currentSheet = this.state.sheets[this.state.selectedSheetIndex] || this.state.sheets[0];
@@ -2838,6 +3398,7 @@
         applyCanvasPreset(presetId) {
           const p = CANVAS_PRESETS[presetId];
           if (!p) return;
+          this.recordUndoPoint();
           this.state.canvas.presetId = presetId;
           if (presetId !== 'custom') {
             let w = p.widthMm;
@@ -2856,6 +3417,7 @@
           const c = this.state.canvas;
           if (Math.abs(c.widthMm - c.heightMm) < 0.01) return; // 正方形は回転不可
           if (c.orientation === orientation) return;
+          this.recordUndoPoint();
           c.orientation = orientation;
           const tmp = c.widthMm;
           c.widthMm = c.heightMm;
@@ -2863,6 +3425,7 @@
           this.notify('all');
         },
         setCustomSizeMm(widthMm, heightMm) {
+          this.recordUndoPoint();
           const c = this.state.canvas;
           c.presetId = 'custom';
           c.widthMm = Units.clampMm(widthMm);
@@ -2876,14 +3439,22 @@
           this.notify('inspector');
         },
         setDpi(dpi) {
+          if (this.state.canvas.dpi === dpi) return;
+          this.recordUndoPoint();
           this.state.canvas.dpi = dpi;
           this.notify('all');
         },
-        setBackgroundColor(color, notifyMode = 'all') {
+        setBackgroundColor(color, notifyMode = 'all', skipHistory = false) {
+          if (!skipHistory && notifyMode === 'all' && this.state.canvas.backgroundColor !== color) {
+            this.recordUndoPoint();
+          }
           this.state.canvas.backgroundColor = color;
           this.notify(notifyMode);
         },
-        updateLabel(patch, notifyMode = 'all') {
+        updateLabel(patch, notifyMode = 'all', skipHistory = false) {
+          if (!skipHistory && notifyMode === 'all') {
+            this.recordUndoPoint();
+          }
           Object.assign(this.state.label, patch);
           this.notify(notifyMode);
         },
@@ -2895,11 +3466,15 @@
           this.state.label.customMonths[index] = value;
           this.notify('preview-only');
         },
-        updateLayout(patch, notifyMode = 'all') {
+        updateLayout(patch, notifyMode = 'all', skipHistory = false) {
+          if (!skipHistory && notifyMode === 'all') {
+            this.recordUndoPoint();
+          }
           Object.assign(this.state.layout, patch);
           this.notify(notifyMode);
         },
         addPhotoAssets(assets, autoAssignEmpty = true) {
+          if (assets.length > 0) this.recordUndoPoint();
           for (const asset of assets) {
             this.state.photoAssets.set(asset.id, asset);
             this.state.photoOrder.push(asset.id);
@@ -2926,30 +3501,56 @@
         assignPhotoToSheet(sheetIndex, photoId) {
           const s = this.state.sheets[sheetIndex];
           if (!s) return;
+          if (s.photoId === photoId) return;
+          this.recordUndoPoint();
           s.photoId = photoId;
           s.photoTransform = PhotoTransformMath.defaultTransform();
           this.syncCurrentAssignments();
           this.notify('all');
         },
+        /** 左ペイン D&D によるシート間写真＆調整値スワップ (v1.6) */
+        swapSheetPhotos(fromIndex, toIndex) {
+          if (fromIndex === toIndex) return false;
+          const a = this.state.sheets[fromIndex];
+          const b = this.state.sheets[toIndex];
+          if (!a || !b) return false;
+          if (!a.photoId && !b.photoId) return false;
+          this.recordUndoPoint();
+          const tmpId = a.photoId;
+          const tmpTrans = { ...a.photoTransform };
+          a.photoId = b.photoId;
+          a.photoTransform = { ...b.photoTransform };
+          b.photoId = tmpId;
+          b.photoTransform = tmpTrans;
+          this.syncCurrentAssignments();
+          this.state.selectedSheetIndex = toIndex;
+          this.notify('all');
+          return true;
+        },
         autoAssignAllFromPool() {
           if (this.state.photoOrder.length === 0) return 0;
-          let assigned = 0;
           const usedIds = new Set(this.state.sheets.map((sh) => sh.photoId).filter(Boolean));
+          const candidates = [];
           for (const s of this.state.sheets) {
             if (s.photoId) continue;
             // V1-BUG-08: まだ使われていない写真だけを割り当て、尽きたら重複配置せず終了
             const unused = this.state.photoOrder.find((id) => !usedIds.has(id));
             if (!unused) break;
-            s.photoId = unused;
-            s.photoTransform = PhotoTransformMath.defaultTransform();
             usedIds.add(unused);
-            assigned++;
+            candidates.push({ sheet: s, photoId: unused });
+          }
+          if (candidates.length === 0) return 0;
+          this.recordUndoPoint();
+          for (const item of candidates) {
+            item.sheet.photoId = item.photoId;
+            item.sheet.photoTransform = PhotoTransformMath.defaultTransform();
           }
           this.syncCurrentAssignments();
           this.notify('all');
-          return assigned;
+          return candidates.length;
         },
         applyFitModeToAllSheets(fitMode) {
+          this.recordUndoPoint();
           for (const s of this.state.sheets) {
             s.photoTransform = { ...s.photoTransform, fitMode, offsetX: 0, offsetY: 0 };
           }
@@ -2957,10 +3558,13 @@
           this.notify('all');
         },
         removePhotoAsset(photoId) {
+          const exists = this.state.photoAssets.has(photoId) || this.state.photoOrder.includes(photoId);
+          if (!exists) return;
+          this.recordUndoPoint();
           const asset = this.state.photoAssets.get(photoId);
           if (asset) {
-            URL.revokeObjectURL(asset.originalUrl);
-            if (asset.previewUrl !== asset.originalUrl) URL.revokeObjectURL(asset.previewUrl);
+            // Undoで復元できるよう即座にrevokeせずソフト削除保持プールへ退避 (v1.6 衝突①対策)
+            this._assetArchive.set(photoId, asset);
             this.state.photoAssets.delete(photoId);
           }
           this.state.photoOrder = this.state.photoOrder.filter((id) => id !== photoId);
@@ -2980,11 +3584,15 @@
               }
             }
           }
+          this.gcRetiredAssets();
           this.notify('all');
         },
-        updateSelectedPhotoTransform(patch, notifyMode = 'all') {
+        updateSelectedPhotoTransform(patch, notifyMode = 'all', skipHistory = false) {
           const s = this.state.sheets[this.state.selectedSheetIndex];
           if (!s) return;
+          if (!skipHistory && notifyMode === 'all') {
+            this.recordUndoPoint();
+          }
           Object.assign(s.photoTransform, patch);
           this.syncCurrentAssignments();
           this.notify(notifyMode);
@@ -2992,6 +3600,7 @@
         resetSelectedPhotoTransform() {
           const s = this.state.sheets[this.state.selectedSheetIndex];
           if (!s) return;
+          this.recordUndoPoint();
           const prevFit = s.photoTransform.fitMode;
           s.photoTransform = { fitMode: prevFit, zoom: 1.0, offsetX: 0, offsetY: 0 };
           this.syncCurrentAssignments();
@@ -3105,110 +3714,141 @@
             }
           }
 
-          const weekdays = LabelFormatter.getWeekdayLabels(label);
-          const fontStack = LabelFormatter.getFontStack(label);
-          const headerAlign = label.headerAlign || 'center';
-          const dayAlign = label.dayAlign || 'center';
-          const hdrAnchor = headerAlign === 'left' ? 'start' : headerAlign === 'right' ? 'end' : 'middle';
-          const dayAnchor = dayAlign === 'left' ? 'start' : dayAlign === 'right' ? 'end' : 'middle';
-          const colRatio = dayAlign === 'left' ? 0.14 : dayAlign === 'right' ? 0.86 : 0.5;
-
           for (const blk of geom.blocks) {
-            const titleText = LabelFormatter.getMonthLabel(blk.month, label, year);
-            const titleFitMm = blk.w * (headerAlign === 'center' ? 1.0 : 0.94);
-            const titleSize = LabelFormatter.fitFontSizeToWidth(titleText, titleFitMm, blk.headerFontSizeMm);
-            const headerXMm = headerAlign === 'left'
-              ? blk.x + blk.colW * 0.15
-              : headerAlign === 'right'
-                ? blk.x + blk.w - blk.colW * 0.15
-                : blk.headerCenterX;
+            const m = LayoutEngine.computeBlockRenderModel(blk, state);
+            const titleSize = LabelFormatter.fitFontSizeToWidth(m.header.text, m.header.maxWidthMm, m.header.baseFontSizeMm);
             const titleEl = document.createElementNS(SVG_NS, 'text');
-            titleEl.setAttribute('x', String(headerXMm));
-            titleEl.setAttribute('y', String(blk.headerCenterY));
-            titleEl.setAttribute('text-anchor', hdrAnchor);
+            titleEl.setAttribute('x', String(m.header.xMm));
+            titleEl.setAttribute('y', String(m.header.yMm));
+            titleEl.setAttribute('text-anchor', m.headerAnchor);
             titleEl.setAttribute('dominant-baseline', 'central');
-            titleEl.setAttribute('font-family', fontStack);
+            titleEl.setAttribute('font-family', m.fontStack);
             titleEl.setAttribute('font-weight', '700');
             titleEl.setAttribute('font-size', String(titleSize));
-            titleEl.setAttribute('fill', label.weekdayColor);
-            titleEl.textContent = titleText;
+            titleEl.setAttribute('fill', m.header.color);
+            titleEl.textContent = m.header.text;
             svg.appendChild(titleEl);
 
-            if (layout.showSeparators) {
+            if (m.separator) {
               const line = document.createElementNS(SVG_NS, 'line');
-              line.setAttribute('x1', String(blk.x));
-              line.setAttribute('y1', String(blk.separatorY));
-              line.setAttribute('x2', String(blk.x + blk.w));
-              line.setAttribute('y2', String(blk.separatorY));
+              line.setAttribute('x1', String(m.separator.x1Mm));
+              line.setAttribute('y1', String(m.separator.yMm));
+              line.setAttribute('x2', String(m.separator.x2Mm));
+              line.setAttribute('y2', String(m.separator.yMm));
               line.setAttribute('stroke', 'rgba(100,116,139,0.35)');
               line.setAttribute('stroke-width', '0.25');
               svg.appendChild(line);
             }
 
-            const cellFitW = blk.colW * (dayAlign === 'center' ? 1.0 : 0.82);
-            for (let col = 0; col < 7; col++) {
-              const wLabel = weekdays[col];
-              const wSize = LabelFormatter.fitFontSizeToWidth(wLabel, cellFitW, blk.weekdayFontSizeMm);
-              const dow = label.weekStart === 'monday' ? (col + 1) % 7 : col;
-              const wColor = dow === 0 ? label.sundayColor : dow === 6 ? label.saturdayColor : label.weekdayColor;
+            for (const wd of m.weekdays) {
+              const wSize = LabelFormatter.fitFontSizeToWidth(wd.text, wd.maxWidthMm, wd.baseFontSizeMm);
               const wEl = document.createElementNS(SVG_NS, 'text');
-              wEl.setAttribute('x', String(blk.gridX + (col + colRatio) * blk.colW));
-              wEl.setAttribute('y', String(blk.weekdayCenterY));
-              wEl.setAttribute('text-anchor', dayAnchor);
+              wEl.setAttribute('x', String(wd.xMm));
+              wEl.setAttribute('y', String(wd.yMm));
+              wEl.setAttribute('text-anchor', m.dayAnchor);
               wEl.setAttribute('dominant-baseline', 'central');
-              wEl.setAttribute('font-family', fontStack);
+              wEl.setAttribute('font-family', m.fontStack);
               wEl.setAttribute('font-weight', '700');
               wEl.setAttribute('font-size', String(wSize));
-              wEl.setAttribute('fill', wColor);
-              wEl.textContent = wLabel;
+              wEl.setAttribute('fill', wd.color);
+              wEl.textContent = wd.text;
               svg.appendChild(wEl);
             }
 
-            const cells = CalendarGenerator.generateMonthGrid(year, blk.month, label.weekStart, Boolean(label.showHolidays));
-            for (let idx = 0; idx < cells.length; idx++) {
-              const cell = cells[idx];
-              if (cell.date === null) continue;
-              const col = idx % 7;
-              const row = Math.floor(idx / 7);
-              const isHol = Boolean(label.showHolidays && cell.isHoliday);
-              const dColor = isHol
-                ? (label.holidayColor || label.sundayColor)
-                : cell.dayOfWeek === 0
-                  ? label.sundayColor
-                  : cell.dayOfWeek === 6
-                    ? label.saturdayColor
-                    : label.weekdayColor;
-              const showHName = isHol && Boolean(label.showHolidayNames) && Boolean(cell.holidayName) && blk.canShowHolidayName;
-              const cxMm = blk.gridX + (col + colRatio) * blk.colW;
-              const daySizeMm = showHName ? Math.min(blk.dayFontSizeMm * 0.9, blk.rowH * 0.48) : blk.dayFontSizeMm;
+            for (const day of m.days) {
               const dEl = document.createElementNS(SVG_NS, 'text');
-              dEl.setAttribute('x', String(cxMm));
-              dEl.setAttribute('y', String(blk.gridY + (row + (showHName ? 0.36 : 0.5)) * blk.rowH));
-              dEl.setAttribute('text-anchor', dayAnchor);
+              dEl.setAttribute('x', String(day.xMm));
+              dEl.setAttribute('y', String(day.yMm));
+              dEl.setAttribute('text-anchor', m.dayAnchor);
               dEl.setAttribute('dominant-baseline', 'central');
-              dEl.setAttribute('font-family', fontStack);
+              dEl.setAttribute('font-family', m.fontStack);
               dEl.setAttribute('font-weight', '500');
-              dEl.setAttribute('font-size', String(daySizeMm));
-              dEl.setAttribute('fill', dColor);
-              dEl.textContent = String(cell.date);
+              dEl.setAttribute('font-size', String(day.fontSizeMm));
+              dEl.setAttribute('fill', day.color);
+              dEl.textContent = day.text;
               svg.appendChild(dEl);
 
-              if (showHName) {
-                const hSize = LabelFormatter.fitFontSizeToWidth(cell.holidayName, cellFitW, blk.holidayFontSizeMm, 1.0);
+              if (day.showHolidayName) {
+                const hSize = LabelFormatter.fitFontSizeToWidth(day.holidayName, day.holidayMaxWidthMm, day.holidayBaseFontSizeMm, 1.0);
                 const hEl = document.createElementNS(SVG_NS, 'text');
-                hEl.setAttribute('x', String(cxMm));
-                hEl.setAttribute('y', String(blk.gridY + (row + 0.79) * blk.rowH));
-                hEl.setAttribute('text-anchor', dayAnchor);
+                hEl.setAttribute('x', String(day.xMm));
+                hEl.setAttribute('y', String(day.holidayYMm));
+                hEl.setAttribute('text-anchor', m.dayAnchor);
                 hEl.setAttribute('dominant-baseline', 'central');
-                hEl.setAttribute('font-family', fontStack);
+                hEl.setAttribute('font-family', m.fontStack);
                 hEl.setAttribute('font-weight', '600');
                 hEl.setAttribute('font-size', String(hSize));
-                hEl.setAttribute('fill', dColor);
-                hEl.textContent = cell.holidayName;
+                hEl.setAttribute('fill', day.color);
+                hEl.textContent = day.holidayName;
                 svg.appendChild(hEl);
               }
             }
           }
+
+          // プレビュー専用の印刷・断裁・安全マージンガイド（JPG/PDF出力には一切描画しない: v1.6）
+          if (state.view?.showPrintGuides) {
+            const gInfo = LayoutEngine.computePrintGuides(cfg, state.view);
+            const gLayer = document.createElementNS(SVG_NS, 'g');
+            gLayer.setAttribute('class', 'print-guides-layer');
+            gLayer.setAttribute('data-guide-layer', 'true');
+
+            const strokeBase = Math.max(0.25, 0.85 / Math.max(0.5, scale));
+            const dashSafe = `${strokeBase * 4} ${strokeBase * 3}`;
+            const dashTrim = `${strokeBase * 5} ${strokeBase * 2.5}`;
+
+            if (gInfo.trimRect.w > 0 && gInfo.trimRect.h > 0) {
+              const tRect = document.createElementNS(SVG_NS, 'rect');
+              tRect.setAttribute('x', String(gInfo.trimRect.x));
+              tRect.setAttribute('y', String(gInfo.trimRect.y));
+              tRect.setAttribute('width', String(gInfo.trimRect.w));
+              tRect.setAttribute('height', String(gInfo.trimRect.h));
+              tRect.setAttribute('fill', 'none');
+              tRect.setAttribute('stroke', 'rgba(236, 72, 153, 0.72)');
+              tRect.setAttribute('stroke-width', String(strokeBase * 1.1));
+              if (gInfo.bleedMm > 0) tRect.setAttribute('stroke-dasharray', dashTrim);
+              gLayer.appendChild(tRect);
+
+              for (const tm of gInfo.trimMarks) {
+                const ml = document.createElementNS(SVG_NS, 'line');
+                ml.setAttribute('x1', String(tm.x1));
+                ml.setAttribute('y1', String(tm.y1));
+                ml.setAttribute('x2', String(tm.x2));
+                ml.setAttribute('y2', String(tm.y2));
+                ml.setAttribute('stroke', 'rgba(236, 72, 153, 0.92)');
+                ml.setAttribute('stroke-width', String(strokeBase * 1.8));
+                gLayer.appendChild(ml);
+              }
+            }
+
+            if (gInfo.safeRect.w > 0 && gInfo.safeRect.h > 0) {
+              const sRect = document.createElementNS(SVG_NS, 'rect');
+              sRect.setAttribute('x', String(gInfo.safeRect.x));
+              sRect.setAttribute('y', String(gInfo.safeRect.y));
+              sRect.setAttribute('width', String(gInfo.safeRect.w));
+              sRect.setAttribute('height', String(gInfo.safeRect.h));
+              sRect.setAttribute('fill', 'none');
+              sRect.setAttribute('stroke', 'rgba(14, 165, 233, 0.88)');
+              sRect.setAttribute('stroke-width', String(strokeBase * 1.1));
+              sRect.setAttribute('stroke-dasharray', dashSafe);
+              gLayer.appendChild(sRect);
+
+              const lblSize = Math.max(2.0, Math.min(3.4, Math.min(cfg.widthMm, cfg.heightMm) * 0.022));
+              const sLbl = document.createElementNS(SVG_NS, 'text');
+              sLbl.setAttribute('x', String(gInfo.safeRect.x + 1.2));
+              sLbl.setAttribute('y', String(gInfo.safeRect.y + lblSize * 1.05));
+              sLbl.setAttribute('font-family', 'sans-serif');
+              sLbl.setAttribute('font-size', String(lblSize));
+              sLbl.setAttribute('font-weight', '700');
+              sLbl.setAttribute('fill', 'rgba(2, 132, 199, 0.95)');
+              sLbl.textContent = gInfo.bleedMm > 0
+                ? `断裁 +${gInfo.bleedMm}mm / 安全 ${gInfo.safeMarginMm}mm`
+                : `安全マージン ${gInfo.safeMarginMm}mm`;
+              gLayer.appendChild(sLbl);
+            }
+
+            svg.appendChild(gLayer);
+          }
+
           paper.appendChild(svg);
 
           this.updateStageBadges(state, sheet, geom.photoFrame, asset);
@@ -3314,7 +3954,7 @@
               startOffsetX,
               startOffsetY
             );
-            Store.updateSelectedPhotoTransform(next, 'photo-transform-live');
+            Store.updateSelectedPhotoTransform(next, 'photo-transform-live', true);
           };
 
           const endDrag = () => {
@@ -3324,6 +3964,8 @@
             window.removeEventListener('pointermove', onPointerMove);
             window.removeEventListener('pointerup', endDrag);
             window.removeEventListener('pointercancel', endDrag);
+            HistoryManager.commitTransaction(Store.state);
+            UIController.renderToolbar(Store.state);
             Store.notify('inspector');
             Store.notify('sheet-list-only');
           };
@@ -3332,6 +3974,7 @@
             if (e.button !== 0) return;
             e.preventDefault();
             window.getSelection?.()?.removeAllRanges();
+            HistoryManager.beginTransaction(Store.state);
             dragging = true;
             startX = e.clientX;
             startY = e.clientY;
@@ -3346,10 +3989,11 @@
 
           frameDiv.addEventListener('wheel', (e) => {
             e.preventDefault();
+            HistoryManager.scheduleWheelCommit(Store.state, () => UIController.renderToolbar(Store.state));
             const sheet = Store.state.sheets[Store.state.selectedSheetIndex];
             const step = e.deltaY < 0 ? 0.08 : -0.08;
             const nextZoom = PhotoTransformMath.clamp(Number((sheet.photoTransform.zoom + step).toFixed(2)), 1.0, 3.0);
-            Store.updateSelectedPhotoTransform({ zoom: nextZoom }, 'photo-transform-live');
+            Store.updateSelectedPhotoTransform({ zoom: nextZoom }, 'photo-transform-live', true);
           }, { passive: false });
         }
       };
@@ -3358,6 +4002,12 @@
        * 14. UIController: ツールバー・左ペイン・右インスペクタ・モーダル制御
        * ======================================================================== */
       const UIController = {
+        _detailOpenState: {
+          typography: true,
+          colors: true,
+          photoDecor: true,
+          printGuides: false
+        },
         showToast(msg, type = 'ok') {
           const stack = document.getElementById('toastStack');
           const el = document.createElement('div');
@@ -3371,6 +4021,38 @@
           }, 3600);
         },
 
+        /** スライダーのライブ反映＋Undoトランザクション結合ヘルパー (v1.6) */
+        bindLiveRange(inputEl, onLive, onCommit = null) {
+          if (!inputEl) return;
+          inputEl.addEventListener('pointerdown', () => HistoryManager.beginTransaction(Store.state));
+          inputEl.addEventListener('focus', () => HistoryManager.beginTransaction(Store.state));
+          inputEl.addEventListener('input', (e) => {
+            HistoryManager.beginTransaction(Store.state);
+            onLive(Number(e.target.value), e);
+          });
+          inputEl.addEventListener('change', (e) => {
+            if (onCommit) onCommit(Number(e.target.value), e);
+            HistoryManager.commitTransaction(Store.state);
+            this.renderToolbar(Store.state);
+          });
+        },
+
+        /** カラーピッカーのライブ反映＋Undoトランザクション結合ヘルパー (v1.6) */
+        bindLiveColor(inputEl, onLive, onCommit = null) {
+          if (!inputEl) return;
+          inputEl.addEventListener('focus', () => HistoryManager.beginTransaction(Store.state));
+          inputEl.addEventListener('click', () => HistoryManager.beginTransaction(Store.state));
+          inputEl.addEventListener('input', (e) => {
+            HistoryManager.beginTransaction(Store.state);
+            onLive(e.target.value, e);
+          });
+          inputEl.addEventListener('change', (e) => {
+            if (onCommit) onCommit(e.target.value, e);
+            HistoryManager.commitTransaction(Store.state);
+            this.renderToolbar(Store.state);
+          });
+        },
+
         init() {
           const yearSelect = document.getElementById('yearSelect');
           for (let y = 2025; y <= 2035; y++) {
@@ -3381,6 +4063,13 @@
             yearSelect.appendChild(opt);
           }
           yearSelect.addEventListener('change', (e) => Store.setYear(Number(e.target.value)));
+
+          document.getElementById('btnUndo').addEventListener('click', () => {
+            if (Store.undo()) this.showToast('操作を元に戻しました');
+          });
+          document.getElementById('btnRedo').addEventListener('click', () => {
+            if (Store.redo()) this.showToast('操作をやり直しました');
+          });
 
           document.getElementById('modeSegmented').addEventListener('click', (e) => {
             const btn = e.target.closest('button[data-mode]');
@@ -3420,6 +4109,11 @@
           document.getElementById('btnStageResetPhoto').addEventListener('click', () => {
             Store.resetSelectedPhotoTransform();
           });
+          document.getElementById('btnTogglePrintGuides').addEventListener('click', () => {
+            const next = !Store.state.view.showPrintGuides;
+            Store.setShowPrintGuides(next);
+            this.showToast(next ? '印刷ガイドを表示中（書き出しには含まれません）' : '印刷ガイドを非表示にしました');
+          });
 
           document.getElementById('btnPrevSheet').addEventListener('click', () => {
             Store.selectSheet(Store.state.selectedSheetIndex - 1);
@@ -3432,6 +4126,17 @@
             const tag = document.activeElement?.tagName;
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
             if (document.getElementById('exportModalBackdrop').classList.contains('open')) return;
+            const mod = e.ctrlKey || e.metaKey;
+            if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+              e.preventDefault();
+              if (Store.undo()) this.showToast('操作を元に戻しました');
+              return;
+            }
+            if ((mod && e.key.toLowerCase() === 'y') || (mod && e.shiftKey && e.key.toLowerCase() === 'z')) {
+              e.preventDefault();
+              if (Store.redo()) this.showToast('操作をやり直しました');
+              return;
+            }
             if (e.key === 'ArrowLeft') Store.selectSheet(Store.state.selectedSheetIndex - 1);
             else if (e.key === 'ArrowRight') Store.selectSheet(Store.state.selectedSheetIndex + 1);
           });
@@ -3508,6 +4213,26 @@
         },
 
         renderToolbar(state) {
+          const yearSelect = document.getElementById('yearSelect');
+          if (yearSelect && Number(yearSelect.value) !== state.year) {
+            yearSelect.value = String(state.year);
+          }
+          const btnUndo = document.getElementById('btnUndo');
+          const btnRedo = document.getElementById('btnRedo');
+          if (btnUndo) {
+            btnUndo.disabled = !HistoryManager.canUndo();
+            btnUndo.title = `元に戻す (Ctrl+Z) [履歴: ${HistoryManager.past.length}/${HistoryManager.maxSize}]`;
+          }
+          if (btnRedo) {
+            btnRedo.disabled = !HistoryManager.canRedo();
+            btnRedo.title = `やり直す (Ctrl+Y) [やり直し可: ${HistoryManager.future.length}]`;
+          }
+          const btnGuides = document.getElementById('btnTogglePrintGuides');
+          if (btnGuides) {
+            const gOn = Boolean(state.view?.showPrintGuides);
+            btnGuides.classList.toggle('active', gOn);
+            btnGuides.setAttribute('aria-pressed', gOn ? 'true' : 'false');
+          }
           document.querySelectorAll('#modeSegmented button').forEach((b) => {
             b.classList.toggle('active', b.dataset.mode === state.mode);
           });
@@ -3574,8 +4299,54 @@
             card.appendChild(meta);
 
             card.addEventListener('click', () => Store.selectSheet(sheet.sheetIndex));
-            this.bindFileDrop(card, async (files, dt) => {
+
+            // シートカード間ドラッグ＆ドロップによる写真＋調整値スワップ (v1.6 衝突②対策)
+            card.dataset.sheetIndex = String(sheet.sheetIndex);
+            if (asset) {
+              card.draggable = true;
+              card.title = 'ドラッグして他のシートと写真を入れ替えます';
+              card.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('application/x-calender-sheet-index', String(sheet.sheetIndex));
+                e.dataTransfer.effectAllowed = 'move';
+                card.classList.add('dragging');
+              });
+              card.addEventListener('dragend', () => {
+                card.classList.remove('dragging');
+                container.querySelectorAll('.swap-target').forEach((el) => el.classList.remove('swap-target'));
+              });
+            }
+
+            card.addEventListener('dragover', (e) => {
+              const types = Array.from(e.dataTransfer?.types || []);
+              if (types.includes('application/x-calender-sheet-index')) {
+                e.preventDefault();
+                card.classList.add('swap-target');
+                return;
+              }
+              e.preventDefault();
+              card.classList.add('drag-over');
+            });
+            card.addEventListener('dragleave', () => {
+              card.classList.remove('drag-over');
+              card.classList.remove('swap-target');
+            });
+            card.addEventListener('drop', async (e) => {
+              e.preventDefault();
+              card.classList.remove('drag-over');
+              card.classList.remove('swap-target');
+              const dt = e.dataTransfer;
+              const srcSheetStr = dt?.getData('application/x-calender-sheet-index');
+              if (srcSheetStr !== undefined && srcSheetStr !== '') {
+                const srcIdx = Number(srcSheetStr);
+                if (Number.isInteger(srcIdx) && srcIdx !== sheet.sheetIndex) {
+                  if (Store.swapSheetPhotos(srcIdx, sheet.sheetIndex)) {
+                    this.showToast(`シート #${srcIdx + 1} と #${sheet.sheetIndex + 1} の写真を入れ替えました`);
+                  }
+                }
+                return;
+              }
               const poolId = dt?.getData('application/x-calender-photo-id');
+              const files = dt ? Array.from(dt.files) : [];
               if (poolId) {
                 Store.assignPhotoToSheet(sheet.sheetIndex, poolId);
                 Store.selectSheet(sheet.sheetIndex);
@@ -3667,6 +4438,15 @@
           else if (state.activeTab === 'photo') this.buildPhotoTab(body, state);
           else if (state.activeTab === 'label') this.buildLabelTab(body, state);
           else this.buildLayoutTab(body, state);
+
+          // 折りたたみセクションの開閉状態を保持 (v1.6 UX保護)
+          body.querySelectorAll('details.inspector-details[data-detail-key]').forEach((det) => {
+            const key = det.dataset.detailKey;
+            det.open = Boolean(this._detailOpenState[key]);
+            det.addEventListener('toggle', () => {
+              this._detailOpenState[key] = det.open;
+            });
+          });
         },
 
         buildCanvasTab(body, state) {
@@ -3757,12 +4537,15 @@
             btn.addEventListener('click', () => Store.setBackgroundColor(btn.dataset.bg));
           });
           const bgInp = body.querySelector('#inpBgColor');
-          bgInp.addEventListener('input', (e) => {
-            const valEl = body.querySelector('#valBgColor');
-            if (valEl) valEl.textContent = e.target.value;
-            Store.setBackgroundColor(e.target.value, 'preview-only');
-          });
-          bgInp.addEventListener('change', (e) => Store.setBackgroundColor(e.target.value, 'all'));
+          this.bindLiveColor(
+            bgInp,
+            (val) => {
+              const valEl = body.querySelector('#valBgColor');
+              if (valEl) valEl.textContent = val;
+              Store.setBackgroundColor(val, 'preview-only', true);
+            },
+            (val) => Store.setBackgroundColor(val, 'all', true)
+          );
         },
 
         buildPhotoTab(body, state) {
@@ -3834,30 +4617,32 @@
             this.showToast(`全シートのフィット方式を ${t.fitMode === 'cover' ? 'Cover' : 'Contain'} に統一しました`);
           });
 
-          const zInp = body.querySelector('#inpPhotoZoom');
-          const oxInp = body.querySelector('#inpPhotoOx');
-          const oyInp = body.querySelector('#inpPhotoOy');
+          this.bindLiveRange(
+            body.querySelector('#inpPhotoZoom'),
+            (val) => {
+              body.querySelector('#valPhotoZoom').textContent = `${Math.round(val * 100)}%`;
+              Store.updateSelectedPhotoTransform({ zoom: val }, 'photo-transform-live', true);
+            },
+            () => Store.notify('sheet-list-only')
+          );
 
-          zInp.addEventListener('input', (e) => {
-            const val = Number(e.target.value);
-            body.querySelector('#valPhotoZoom').textContent = `${Math.round(val * 100)}%`;
-            Store.updateSelectedPhotoTransform({ zoom: val }, 'photo-transform-live');
-          });
-          zInp.addEventListener('change', () => Store.notify('sheet-list-only'));
+          this.bindLiveRange(
+            body.querySelector('#inpPhotoOx'),
+            (val) => {
+              body.querySelector('#valPhotoOx').textContent = `${Math.round(val * 100)}%`;
+              Store.updateSelectedPhotoTransform({ offsetX: val }, 'photo-transform-live', true);
+            },
+            () => Store.notify('sheet-list-only')
+          );
 
-          oxInp.addEventListener('input', (e) => {
-            const val = Number(e.target.value);
-            body.querySelector('#valPhotoOx').textContent = `${Math.round(val * 100)}%`;
-            Store.updateSelectedPhotoTransform({ offsetX: val }, 'photo-transform-live');
-          });
-          oxInp.addEventListener('change', () => Store.notify('sheet-list-only'));
-
-          oyInp.addEventListener('input', (e) => {
-            const val = Number(e.target.value);
-            body.querySelector('#valPhotoOy').textContent = `${Math.round(val * 100)}%`;
-            Store.updateSelectedPhotoTransform({ offsetY: val }, 'photo-transform-live');
-          });
-          oyInp.addEventListener('change', () => Store.notify('sheet-list-only'));
+          this.bindLiveRange(
+            body.querySelector('#inpPhotoOy'),
+            (val) => {
+              body.querySelector('#valPhotoOy').textContent = `${Math.round(val * 100)}%`;
+              Store.updateSelectedPhotoTransform({ offsetY: val }, 'photo-transform-live', true);
+            },
+            () => Store.notify('sheet-list-only')
+          );
 
           body.querySelector('#btnResetTrans').addEventListener('click', () => Store.resetSelectedPhotoTransform());
           body.querySelector('#btnDetachPhoto').addEventListener('click', () => Store.assignPhotoToSheet(sheet.sheetIndex, null));
@@ -3950,9 +4735,9 @@
               </div>
             ` : ''}
 
-            <div class="field-group">
-              <div class="field-label"><span>タイポグラフィ設定</span></div>
-              <div style="display:flex;flex-direction:column;gap:8px;">
+            <details class="inspector-details" data-detail-key="typography" open>
+              <summary>タイポグラフィ設定</summary>
+              <div class="inspector-details-body">
                 <div>
                   <div class="field-hint" style="margin-bottom:3px;">フォントスタイル</div>
                   <select id="selFontStyle" class="select">
@@ -3980,17 +4765,19 @@
                   </div>
                 </div>
               </div>
-            </div>
+            </details>
 
-            <div class="field-group">
-              <div class="field-label"><span>文字カラー設定</span></div>
-              <div class="row-2">
-                <label class="field-hint">日曜<br /><input id="colSun" type="color" value="${escapeHtml(l.sundayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
-                <label class="field-hint">土曜<br /><input id="colSat" type="color" value="${escapeHtml(l.saturdayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
-                <label class="field-hint">祝日<br /><input id="colHoliday" type="color" value="${escapeHtml(l.holidayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
-                <label class="field-hint">平日・見出<br /><input id="colDay" type="color" value="${escapeHtml(l.weekdayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+            <details class="inspector-details" data-detail-key="colors" open>
+              <summary>文字カラー設定</summary>
+              <div class="inspector-details-body">
+                <div class="row-2">
+                  <label class="field-hint">日曜<br /><input id="colSun" type="color" value="${escapeHtml(l.sundayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                  <label class="field-hint">土曜<br /><input id="colSat" type="color" value="${escapeHtml(l.saturdayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                  <label class="field-hint">祝日<br /><input id="colHoliday" type="color" value="${escapeHtml(l.holidayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                  <label class="field-hint">平日・見出<br /><input id="colDay" type="color" value="${escapeHtml(l.weekdayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                </div>
               </div>
-            </div>
+            </details>
           `;
 
           body.querySelector('#btnWeekSun').addEventListener('click', () => Store.updateLabel({ weekStart: 'sunday' }));
@@ -4002,13 +4789,14 @@
           body.querySelector('#selMonthFmt').addEventListener('change', (e) => Store.updateLabel({ monthFormat: e.target.value }));
           body.querySelector('#selFontStyle').addEventListener('change', (e) => Store.updateLabel({ fontStyle: e.target.value }));
 
-          const fsInp = body.querySelector('#inpFontScale');
-          fsInp.addEventListener('input', (e) => {
-            const val = Number(e.target.value);
-            body.querySelector('#valFontScale').textContent = `${Math.round(val * 100)}%`;
-            Store.updateLabel({ fontScale: val }, 'preview-only');
-          });
-          fsInp.addEventListener('change', (e) => Store.updateLabel({ fontScale: Number(e.target.value) }, 'all'));
+          this.bindLiveRange(
+            body.querySelector('#inpFontScale'),
+            (val) => {
+              body.querySelector('#valFontScale').textContent = `${Math.round(val * 100)}%`;
+              Store.updateLabel({ fontScale: val }, 'preview-only', true);
+            },
+            (val) => Store.updateLabel({ fontScale: val }, 'all', true)
+          );
 
           body.querySelector('#btnHdrAlignLeft').addEventListener('click', () => Store.updateLabel({ headerAlign: 'left' }));
           body.querySelector('#btnHdrAlignCenter').addEventListener('click', () => Store.updateLabel({ headerAlign: 'center' }));
@@ -4018,22 +4806,42 @@
           body.querySelector('#btnDayAlignRight').addEventListener('click', () => Store.updateLabel({ dayAlign: 'right' }));
 
           body.querySelectorAll('input[data-cw]').forEach((inp) => {
+            inp.addEventListener('focus', () => HistoryManager.beginTransaction(Store.state));
             inp.addEventListener('input', (e) => Store.updateCustomWeekday(Number(inp.dataset.cw), e.target.value));
-            inp.addEventListener('blur', () => Store.notify('all'));
+            inp.addEventListener('blur', () => {
+              HistoryManager.commitTransaction(Store.state);
+              Store.notify('all');
+            });
           });
           body.querySelectorAll('input[data-cm]').forEach((inp) => {
+            inp.addEventListener('focus', () => HistoryManager.beginTransaction(Store.state));
             inp.addEventListener('input', (e) => Store.updateCustomMonth(Number(inp.dataset.cm), e.target.value));
-            inp.addEventListener('blur', () => Store.notify('all'));
+            inp.addEventListener('blur', () => {
+              HistoryManager.commitTransaction(Store.state);
+              Store.notify('all');
+            });
           });
 
-          body.querySelector('#colSun').addEventListener('input', (e) => Store.updateLabel({ sundayColor: e.target.value }, 'preview-only'));
-          body.querySelector('#colSun').addEventListener('change', (e) => Store.updateLabel({ sundayColor: e.target.value }, 'all'));
-          body.querySelector('#colSat').addEventListener('input', (e) => Store.updateLabel({ saturdayColor: e.target.value }, 'preview-only'));
-          body.querySelector('#colSat').addEventListener('change', (e) => Store.updateLabel({ saturdayColor: e.target.value }, 'all'));
-          body.querySelector('#colHoliday').addEventListener('input', (e) => Store.updateLabel({ holidayColor: e.target.value }, 'preview-only'));
-          body.querySelector('#colHoliday').addEventListener('change', (e) => Store.updateLabel({ holidayColor: e.target.value }, 'all'));
-          body.querySelector('#colDay').addEventListener('input', (e) => Store.updateLabel({ weekdayColor: e.target.value }, 'preview-only'));
-          body.querySelector('#colDay').addEventListener('change', (e) => Store.updateLabel({ weekdayColor: e.target.value }, 'all'));
+          this.bindLiveColor(
+            body.querySelector('#colSun'),
+            (val) => Store.updateLabel({ sundayColor: val }, 'preview-only', true),
+            (val) => Store.updateLabel({ sundayColor: val }, 'all', true)
+          );
+          this.bindLiveColor(
+            body.querySelector('#colSat'),
+            (val) => Store.updateLabel({ saturdayColor: val }, 'preview-only', true),
+            (val) => Store.updateLabel({ saturdayColor: val }, 'all', true)
+          );
+          this.bindLiveColor(
+            body.querySelector('#colHoliday'),
+            (val) => Store.updateLabel({ holidayColor: val }, 'preview-only', true),
+            (val) => Store.updateLabel({ holidayColor: val }, 'all', true)
+          );
+          this.bindLiveColor(
+            body.querySelector('#colDay'),
+            (val) => Store.updateLabel({ weekdayColor: val }, 'preview-only', true),
+            (val) => Store.updateLabel({ weekdayColor: val }, 'all', true)
+          );
         },
 
         buildLayoutTab(body, state) {
@@ -4075,22 +4883,45 @@
               ${lay.photoBorderless ? '<span class="field-hint">※フチなし時はカレンダー側の余白として適用されます</span>' : ''}
             </div>
 
-            <div class="field-group">
-              <div class="field-label"><span>写真枠の角丸</span><span id="valPhotoRadius">${lay.photoBorderless ? '0 mm (抑止中)' : `${lay.photoRadiusMm || 0} mm`}</span></div>
-              <input id="inpPhotoRadius" type="range" class="range-input" min="0" max="12" step="0.5" value="${lay.photoRadiusMm || 0}" ${lay.photoBorderless ? 'disabled' : ''} />
-              ${lay.photoBorderless ? '<span class="field-hint">※フチなし時は用紙端の角丸を自動抑止します</span>' : ''}
-            </div>
+            <details class="inspector-details" data-detail-key="photoDecor" open>
+              <summary>写真枠の装飾（角丸・枠線）</summary>
+              <div class="inspector-details-body">
+                <div class="field-group">
+                  <div class="field-label"><span>写真枠の角丸</span><span id="valPhotoRadius">${lay.photoBorderless ? '0 mm (抑止中)' : `${lay.photoRadiusMm || 0} mm`}</span></div>
+                  <input id="inpPhotoRadius" type="range" class="range-input" min="0" max="12" step="0.5" value="${lay.photoRadiusMm || 0}" ${lay.photoBorderless ? 'disabled' : ''} />
+                  ${lay.photoBorderless ? '<span class="field-hint">※フチなし時は用紙端の角丸を自動抑止します</span>' : ''}
+                </div>
 
-            <div class="field-group">
-              <div class="field-label"><span>写真枠の枠線</span><span id="valPhotoBorderW">${(lay.photoBorderWidthMm || 0) > 0 ? `${lay.photoBorderWidthMm} mm` : 'なし'}</span></div>
-              <input id="inpPhotoBorderW" type="range" class="range-input" min="0" max="4" step="0.25" value="${lay.photoBorderWidthMm || 0}" />
-              ${lay.photoBorderless ? '<span class="field-hint">※フチなし時はカレンダーとの境界辺のみに枠線を適用します</span>' : ''}
-              <div class="field-hint" style="margin-top:4px;">枠線カラー</div>
-              <div class="swatch-row">
-                ${BORDER_COLOR_SWATCHES.map((hex) => `<button type="button" class="swatch ${(lay.photoBorderColor || '#CBD5E1').toUpperCase() === hex ? 'active' : ''}" data-bcol="${hex}" style="background:${hex};"></button>`).join('')}
-                <input id="colPhotoBorder" type="color" value="${escapeHtml(lay.photoBorderColor || '#CBD5E1')}" style="width:34px;height:24px;border:none;background:transparent;cursor:pointer;" />
+                <div class="field-group">
+                  <div class="field-label"><span>写真枠の枠線</span><span id="valPhotoBorderW">${(lay.photoBorderWidthMm || 0) > 0 ? `${lay.photoBorderWidthMm} mm` : 'なし'}</span></div>
+                  <input id="inpPhotoBorderW" type="range" class="range-input" min="0" max="4" step="0.25" value="${lay.photoBorderWidthMm || 0}" />
+                  ${lay.photoBorderless ? '<span class="field-hint">※フチなし時はカレンダーとの境界辺のみに枠線を適用します</span>' : ''}
+                  <div class="field-hint" style="margin-top:4px;">枠線カラー</div>
+                  <div class="swatch-row">
+                    ${BORDER_COLOR_SWATCHES.map((hex) => `<button type="button" class="swatch ${(lay.photoBorderColor || '#CBD5E1').toUpperCase() === hex ? 'active' : ''}" data-bcol="${hex}" style="background:${hex};"></button>`).join('')}
+                    <input id="colPhotoBorder" type="color" value="${escapeHtml(lay.photoBorderColor || '#CBD5E1')}" style="width:34px;height:24px;border:none;background:transparent;cursor:pointer;" />
+                  </div>
+                </div>
               </div>
-            </div>
+            </details>
+
+            <details class="inspector-details" data-detail-key="printGuides">
+              <summary>印刷・断裁ガイド（プレビュー専用）</summary>
+              <div class="inspector-details-body">
+                <label class="checkbox-row">
+                  <input id="chkPrintGuides" type="checkbox" ${state.view?.showPrintGuides ? 'checked' : ''} />
+                  <span>安全マージン・断裁ガイドを表示する</span>
+                </label>
+                <div class="field-group">
+                  <div class="field-hint">安全マージン幅</div>
+                  <div class="segmented" style="width:100%;display:grid;grid-template-columns:1fr 1fr;">
+                    <button type="button" id="btnSafe3mm" class="${(state.view?.safeMarginMm || 3) === 3 ? 'active' : ''}">3 mm（標準）</button>
+                    <button type="button" id="btnSafe5mm" class="${state.view?.safeMarginMm === 5 ? 'active' : ''}">5 mm（広め）</button>
+                  </div>
+                </div>
+                <span class="field-hint">※ガイド線はプレビュー確認専用です。書き出しJPG / PDFには一切印刷されません。</span>
+              </div>
+            </details>
 
             <label class="checkbox-row">
               <input id="chkSeparators" type="checkbox" ${lay.showSeparators ? 'checked' : ''} />
@@ -4110,45 +4941,51 @@
               Store.updateLayout({ photoBorderless: e.target.value === 'true' });
             });
           });
-          const prInp = body.querySelector('#inpPhotoRatio');
-          prInp.addEventListener('input', (e) => {
-            const val = Number(e.target.value);
-            body.querySelector('#valPhotoRatio').textContent = `${Math.round(val * 100)}%`;
-            Store.updateLayout({ photoRatio: val }, 'preview-only');
-          });
-          prInp.addEventListener('change', () => Store.notify('sheet-list-only'));
-
-          const mgInp = body.querySelector('#inpMarginMm');
-          mgInp.addEventListener('input', (e) => {
-            const val = Number(e.target.value);
-            body.querySelector('#valMarginMm').textContent = `${val} mm`;
-            Store.updateLayout({ marginMm: val }, 'preview-only');
-          });
-          mgInp.addEventListener('change', () => Store.notify('sheet-list-only'));
-
-          const radInp = body.querySelector('#inpPhotoRadius');
-          radInp.addEventListener('input', (e) => {
-            const val = Number(e.target.value);
-            body.querySelector('#valPhotoRadius').textContent = `${val} mm`;
-            Store.updateLayout({ photoRadiusMm: val }, 'preview-only');
-          });
-          radInp.addEventListener('change', (e) => Store.updateLayout({ photoRadiusMm: Number(e.target.value) }, 'all'));
-
-          const bwInp = body.querySelector('#inpPhotoBorderW');
-          bwInp.addEventListener('input', (e) => {
-            const val = Number(e.target.value);
-            body.querySelector('#valPhotoBorderW').textContent = val > 0 ? `${val} mm` : 'なし';
-            Store.updateLayout({ photoBorderWidthMm: val }, 'preview-only');
-          });
-          bwInp.addEventListener('change', (e) => Store.updateLayout({ photoBorderWidthMm: Number(e.target.value) }, 'all'));
+          this.bindLiveRange(
+            body.querySelector('#inpPhotoRatio'),
+            (val) => {
+              body.querySelector('#valPhotoRatio').textContent = `${Math.round(val * 100)}%`;
+              Store.updateLayout({ photoRatio: val }, 'preview-only', true);
+            },
+            () => Store.notify('sheet-list-only')
+          );
+          this.bindLiveRange(
+            body.querySelector('#inpMarginMm'),
+            (val) => {
+              body.querySelector('#valMarginMm').textContent = `${val} mm`;
+              Store.updateLayout({ marginMm: val }, 'preview-only', true);
+            },
+            () => Store.notify('sheet-list-only')
+          );
+          this.bindLiveRange(
+            body.querySelector('#inpPhotoRadius'),
+            (val) => {
+              body.querySelector('#valPhotoRadius').textContent = `${val} mm`;
+              Store.updateLayout({ photoRadiusMm: val }, 'preview-only', true);
+            },
+            (val) => Store.updateLayout({ photoRadiusMm: val }, 'all', true)
+          );
+          this.bindLiveRange(
+            body.querySelector('#inpPhotoBorderW'),
+            (val) => {
+              body.querySelector('#valPhotoBorderW').textContent = val > 0 ? `${val} mm` : 'なし';
+              Store.updateLayout({ photoBorderWidthMm: val }, 'preview-only', true);
+            },
+            (val) => Store.updateLayout({ photoBorderWidthMm: val }, 'all', true)
+          );
 
           body.querySelectorAll('button[data-bcol]').forEach((btn) => {
             btn.addEventListener('click', () => Store.updateLayout({ photoBorderColor: btn.dataset.bcol }));
           });
-          const bcolInp = body.querySelector('#colPhotoBorder');
-          bcolInp.addEventListener('input', (e) => Store.updateLayout({ photoBorderColor: e.target.value }, 'preview-only'));
-          bcolInp.addEventListener('change', (e) => Store.updateLayout({ photoBorderColor: e.target.value }, 'all'));
+          this.bindLiveColor(
+            body.querySelector('#colPhotoBorder'),
+            (val) => Store.updateLayout({ photoBorderColor: val }, 'preview-only', true),
+            (val) => Store.updateLayout({ photoBorderColor: val }, 'all', true)
+          );
 
+          body.querySelector('#chkPrintGuides').addEventListener('change', (e) => Store.setShowPrintGuides(e.target.checked));
+          body.querySelector('#btnSafe3mm').addEventListener('click', () => Store.setSafeMarginMm(3));
+          body.querySelector('#btnSafe5mm').addEventListener('click', () => Store.setSafeMarginMm(5));
           body.querySelector('#chkSeparators').addEventListener('change', (e) => Store.updateLayout({ showSeparators: e.target.checked }));
         },
 
@@ -4174,8 +5011,13 @@
           const body = document.getElementById('exportModalBody');
           const ex = this.exportState;
           const st = Store.state;
-          const emptyCount = st.sheets.filter((s) => !s.photoId).length;
-          const safe = Units.getSafeCanvasSize(st.canvas.widthMm, st.canvas.heightMm, st.canvas.dpi);
+          const report = QualityChecker.analyzeSheets(st, ex.scope);
+          const summaryBadgeClass = report.dangerCount > 0 ? 'badge-danger' : report.warnCount > 0 ? 'badge-warn' : 'badge-ok';
+          const summaryText = report.dangerCount > 0
+            ? `解像度不足 ${report.dangerCount}件 / 注意 ${report.warnCount}件`
+            : report.warnCount > 0
+              ? `注意 ${report.warnCount}件 (未設定 ${report.emptyCount}件)`
+              : `全${report.totalSheets}枚 良好`;
 
           body.innerHTML = `
             <div class="field-group">
@@ -4208,10 +5050,30 @@
             `}
 
             <div class="field-hint">
-              出力設定サマリー: ${MODE_SPECS[st.mode].label} / ${st.canvas.dpi} dpi (${safe.widthPx} × ${safe.heightPx} px)
+              出力設定サマリー: ${MODE_SPECS[st.mode].label} / ${st.canvas.dpi} dpi (${report.safeWidthPx} × ${report.safeHeightPx} px)${st.view?.showPrintGuides ? ' ・ ※印刷ガイドは出力されません' : ''}
             </div>
 
-            ${emptyCount > 0 && ex.scope === 'all' ? `<div class="alert-box alert-warn">写真が未設定のシートが ${emptyCount}枚 あります（白紙枠として出力されます）。</div>` : ''}
+            <div class="quality-check-panel">
+              <div class="quality-check-header">
+                <span>書き出し前 品質チェック一覧</span>
+                <span class="badge ${summaryBadgeClass}">${escapeHtml(summaryText)}</span>
+              </div>
+              <div class="quality-check-list">
+                ${report.items.map((item) => `
+                  <div class="quality-row">
+                    <div class="quality-row-title" title="${escapeHtml(item.detail)}">
+                      <strong>${escapeHtml(item.title)}</strong> <span style="color:var(--text-muted);">${escapeHtml(item.detail)}</span>
+                    </div>
+                    <div class="quality-row-actions">
+                      <span class="badge badge-${item.level}">${escapeHtml(item.badgeText)}</span>
+                      <button type="button" class="btn btn-sm" data-jump-sheet="${item.sheetIndex}" data-jump-code="${item.code}">移動</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            ${report.isCanvasClamped ? `<div class="alert-box alert-warn">ブラウザCanvas上限に収まるよう出力ピクセル数が ${report.safeWidthPx} × ${report.safeHeightPx} px に最適化されます。</div>` : ''}
 
             <div id="exportProgressArea" style="display:none;flex-direction:column;gap:6px;">
               <div id="exportProgressText" class="field-hint">準備中...</div>
@@ -4223,6 +5085,18 @@
           body.querySelector('#expFmtJpg').addEventListener('click', () => { ex.format = 'jpg'; this.renderExportModal(); });
           body.querySelector('#expScopeAll').addEventListener('click', () => { ex.scope = 'all'; this.renderExportModal(); });
           body.querySelector('#expScopeSingle').addEventListener('click', () => { ex.scope = 'single'; this.renderExportModal(); });
+          body.querySelectorAll('button[data-jump-sheet]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const targetIdx = Number(btn.dataset.jumpSheet);
+              const code = btn.dataset.jumpCode;
+              this.closeExportModal();
+              Store.selectSheet(targetIdx);
+              if (code === 'low-dpi-danger' || code === 'low-dpi-warn') {
+                Store.setActiveTab('photo');
+              }
+              this.showToast(`シート #${targetIdx + 1} へ移動しました`);
+            });
+          });
           const qInp = body.querySelector('#expJpgQuality');
           if (qInp) {
             qInp.addEventListener('input', (e) => {
@@ -4300,17 +5174,29 @@
           if (!cond) throw new Error(`SelfTest Failed: ${name} ${detail}`);
         };
 
-        // 本番ストア状態を退避 (V1-BUG-07)
+        // 本番ストア状態を退避 (V1-BUG-07, v1.6 History/Archive退避含む)
         const snap = {
+          year: Store.state.year,
           mode: Store.state.mode,
           selectedSheetIndex: Store.state.selectedSheetIndex,
+          view: { ...Store.state.view },
+          canvas: { ...Store.state.canvas },
+          label: {
+            ...Store.state.label,
+            customWeekdays: [...Store.state.label.customWeekdays],
+            customMonths: [...Store.state.label.customMonths]
+          },
+          layout: { ...Store.state.layout },
           photoOrder: [...Store.state.photoOrder],
+          photoAssets: new Map(Store.state.photoAssets),
+          assetArchive: new Map(Store._assetArchive),
           assignmentsByMode: {
-            '1m': Store.state.assignmentsByMode['1m'] ? Store.state.assignmentsByMode['1m'].map((a) => ({ ...a, photoTransform: { ...a.photoTransform } })) : null,
-            '2m': Store.state.assignmentsByMode['2m'] ? Store.state.assignmentsByMode['2m'].map((a) => ({ ...a, photoTransform: { ...a.photoTransform } })) : null,
-            '3m': Store.state.assignmentsByMode['3m'] ? Store.state.assignmentsByMode['3m'].map((a) => ({ ...a, photoTransform: { ...a.photoTransform } })) : null
+            '1m': cloneAssignments(Store.state.assignmentsByMode['1m']),
+            '2m': cloneAssignments(Store.state.assignmentsByMode['2m']),
+            '3m': cloneAssignments(Store.state.assignmentsByMode['3m'])
           }
         };
+        HistoryManager.reset();
 
         try {
           // 1. Units & escapeHtml & Presets
@@ -4318,7 +5204,8 @@
           assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
           assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
           assert('escapeHtml sanitizes tags & quotes', escapeHtml('<b>"A"&\'</b>') === '&lt;b&gt;&quot;A&quot;&amp;&#39;&lt;/b&gt;');
-          assert('APP_VERSION is 1.5', APP_VERSION === '1.5');
+          assert('APP_VERSION is 1.6', APP_VERSION === '1.6');
+          assert('Default view printGuides is false & safeMargin 3mm', Store.state.view.showPrintGuides === false && Store.state.view.safeMarginMm === 3 && Store.state.canvas.bleedMm === 0);
           assert('Default showHolidays is true', Store.state.label.showHolidays === true);
           assert('Default showHolidayNames is true', Store.state.label.showHolidayNames === true);
           assert('Default typography presets', Store.state.label.fontStyle === 'gothic' && Store.state.label.fontScale === 1.0 && Store.state.label.headerAlign === 'center' && Store.state.label.dayAlign === 'center');
@@ -4675,9 +5562,122 @@
             typCanvas.height = 0;
           }
 
+          // 10. v1.6 描画モデル共通化・印刷ガイド・品質チェック・Undo/Redo・シート間入替テスト
+          {
+            // computeBlockRenderModel 整合性
+            const gModel = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [3], Store.state.label);
+            const bm = LayoutEngine.computeBlockRenderModel(gModel.blocks[0], {
+              year: 2027,
+              label: { ...Store.state.label, showHolidays: true, showHolidayNames: true, headerAlign: 'left', dayAlign: 'right' },
+              layout: Store.state.layout
+            });
+            assert('computeBlockRenderModel header/weekdays/days valid', bm.headerAnchor === 'start' && bm.dayAnchor === 'end' && bm.weekdays.length === 7 && bm.days.length === 31);
+            const mar21 = bm.days.find((d) => d.date === 21);
+            assert('computeBlockRenderModel marks 2027-03-21 春分の日', mar21 && mar21.isHoliday && mar21.showHolidayName && mar21.holidayName === '春分の日');
+
+            // computePrintGuides (bleed=0 / bleed=3)
+            const pg0 = LayoutEngine.computePrintGuides({ widthMm: 210, heightMm: 297, bleedMm: 0 }, { safeMarginMm: 3 });
+            assert('PrintGuides bleed=0 trimRect equals paper & safeRect inset 3mm', pg0.trimRect.x === 0 && pg0.trimRect.w === 210 && pg0.safeRect.x === 3 && pg0.safeRect.w === 204 && pg0.trimMarks.length === 8);
+            const pg3 = LayoutEngine.computePrintGuides({ widthMm: 216, heightMm: 303, bleedMm: 3 }, { safeMarginMm: 5 });
+            assert('PrintGuides bleed=3 trimRect inset 3mm & safeRect inset 8mm', pg3.trimRect.x === 3 && pg3.trimRect.w === 210 && pg3.safeRect.x === 8 && pg3.safeRect.w === 200);
+
+            // CanvasRenderer 非混入検証 (showPrintGuides=true でもガイド線を描画しない)
+            const noGuideCanvas = document.createElement('canvas');
+            noGuideCanvas.width = 400;
+            noGuideCanvas.height = 566;
+            const ngCtx = noGuideCanvas.getContext('2d', { willReadFrequently: true });
+            ngCtx.fillStyle = '#FFFFFF';
+            ngCtx.fillRect(0, 0, noGuideCanvas.width, noGuideCanvas.height);
+            const ngState = {
+              year: 2027,
+              view: { showPrintGuides: true, safeMarginMm: 3 },
+              canvas: { widthMm: 210, heightMm: 297, dpi: 300, backgroundColor: '#FFFFFF', bleedMm: 0 },
+              layout: { ...Store.state.layout, showSeparators: false },
+              label: { ...Store.state.label }
+            };
+            const ngGeom = LayoutEngine.computeSheetLayout(ngState.canvas, ngState.layout, '1m', [1], ngState.label);
+            CanvasRenderer.drawCalendarBlocks(ngCtx, ngGeom, ngState, noGuideCanvas.width / 210, 0, 0, { drawSeparators: false });
+            const edgePx = ngCtx.getImageData(Math.round((3 / 210) * 400), Math.round((3 / 297) * 566), 1, 1).data;
+            assert('Print guides never drawn onto export canvas', edgePx[0] === 255 && edgePx[1] === 255 && edgePx[2] === 255);
+            noGuideCanvas.width = 0;
+            noGuideCanvas.height = 0;
+
+            // QualityChecker 判定テスト
+            const qAssets = new Map([
+              ['__q_hi', { id: '__q_hi', name: 'hi.jpg', naturalWidth: 4000, naturalHeight: 3000 }],
+              ['__q_mid', { id: '__q_mid', name: 'mid.jpg', naturalWidth: 1600, naturalHeight: 1200 }],
+              ['__q_low', { id: '__q_low', name: 'low.jpg', naturalWidth: 600, naturalHeight: 400 }]
+            ]);
+            const qState = {
+              ...Store.state,
+              mode: '1m',
+              canvas: { ...Store.state.canvas, presetId: 'a4', widthMm: 210, heightMm: 297, dpi: 300 },
+              photoAssets: qAssets,
+              sheets: [
+                { sheetIndex: 0, months: [1], photoId: '__q_hi', photoTransform: PhotoTransformMath.defaultTransform() },
+                { sheetIndex: 1, months: [2], photoId: '__q_mid', photoTransform: PhotoTransformMath.defaultTransform() },
+                { sheetIndex: 2, months: [3], photoId: '__q_low', photoTransform: PhotoTransformMath.defaultTransform() },
+                { sheetIndex: 3, months: [4], photoId: null, photoTransform: PhotoTransformMath.defaultTransform() }
+              ]
+            };
+            const qr = QualityChecker.analyzeSheets(qState, 'all');
+            assert('QualityChecker detects ok/warn/danger/empty', qr.okCount === 1 && qr.dangerCount === 1 && qr.emptyCount === 1 && qr.items[0].code === 'ok' && qr.items[1].code === 'low-dpi-warn' && qr.items[2].code === 'low-dpi-danger' && qr.items[3].code === 'no-photo');
+
+            // HistoryManager Undo/Redo・30手上限・トランザクション結合・削除Undo復元
+            HistoryManager.reset();
+            Store.state.mode = '1m';
+            Store.state.assignmentsByMode = { '1m': createEmptyAssignments(12), '2m': null, '3m': null };
+            Store.state.sheets = buildSheetsForMode('1m', Store.state.assignmentsByMode['1m']);
+            Store.state.photoAssets.clear();
+            Store._assetArchive.clear();
+            Store.state.photoOrder = [];
+            const mockAssetA = { id: '__h_a', name: 'a.jpg', naturalWidth: 2000, naturalHeight: 1500, originalUrl: 'blob:mock-a', previewUrl: 'blob:mock-a' };
+            const mockAssetB = { id: '__h_b', name: 'b.jpg', naturalWidth: 2000, naturalHeight: 1500, originalUrl: 'blob:mock-b', previewUrl: 'blob:mock-b' };
+            Store.state.selectedSheetIndex = 0;
+            Store.addPhotoAssets([mockAssetA, mockAssetB], true);
+            assert('Added 2 mock photos for swap/history test', Store.state.sheets[0].photoId === '__h_a' && Store.state.sheets[1].photoId === '__h_b');
+
+            // 写真調整値変更 -> シート間スワップ -> Undo/Redo 検証
+            Store.updateSelectedPhotoTransform({ zoom: 1.5, offsetX: 0.25 }, 'all');
+            assert('swapSheetPhotos self-drop is no-op', Store.swapSheetPhotos(0, 0) === false);
+            assert('swapSheetPhotos swaps photoId and photoTransform', Store.swapSheetPhotos(0, 1) === true && Store.state.sheets[0].photoId === '__h_b' && Store.state.sheets[1].photoId === '__h_a' && Store.state.sheets[1].photoTransform.zoom === 1.5 && Store.state.sheets[1].photoTransform.offsetX === 0.25);
+            assert('Undo restores pre-swap assignments', Store.undo() === true && Store.state.sheets[0].photoId === '__h_a' && Store.state.sheets[1].photoId === '__h_b' && Store.state.sheets[0].photoTransform.zoom === 1.5);
+            assert('Redo re-applies swap assignments', Store.redo() === true && Store.state.sheets[0].photoId === '__h_b' && Store.state.sheets[1].photoId === '__h_a');
+
+            // 写真削除 -> Undo による _assetArchive からの復元検証
+            Store.removePhotoAsset('__h_a');
+            assert('removePhotoAsset moves asset to _assetArchive', !Store.state.photoAssets.has('__h_a') && Store._assetArchive.has('__h_a') && Store.state.sheets[1].photoId === null);
+            assert('Undo after delete restores photo asset from archive', Store.undo() === true && Store.state.photoAssets.has('__h_a') && !Store._assetArchive.has('__h_a') && Store.state.sheets[1].photoId === '__h_a');
+
+            // トランザクション結合（複数回の live 更新 → 1手）
+            const beforePast = HistoryManager.past.length;
+            HistoryManager.beginTransaction(Store.state);
+            Store.updateLayout({ marginMm: 12 }, 'preview-only', true);
+            Store.updateLayout({ marginMm: 14 }, 'preview-only', true);
+            Store.updateLayout({ marginMm: 16 }, 'preview-only', true);
+            assert('Transaction commits as single history step', HistoryManager.commitTransaction(Store.state) === true && HistoryManager.past.length === beforePast + 1);
+            assert('Undo reverts coalesced transaction', Store.undo() === true && Store.state.layout.marginMm !== 16);
+
+            // 最大30手制限テスト
+            HistoryManager.reset();
+            for (let k = 0; k < 40; k++) {
+              Store.setYear(2025 + (k % 10));
+            }
+            assert('History stack capped at MAX_HISTORY (30)', HistoryManager.past.length === MAX_HISTORY);
+            HistoryManager.reset();
+          }
+
           return { total: results.length, passed: results.length, results };
         } finally {
+          HistoryManager.reset();
+          Store.state.year = snap.year;
+          Store.state.view = snap.view;
+          Store.state.canvas = snap.canvas;
+          Store.state.label = snap.label;
+          Store.state.layout = snap.layout;
           Store.state.photoOrder = snap.photoOrder;
+          Store.state.photoAssets = snap.photoAssets;
+          Store._assetArchive = snap.assetArchive;
           Store.state.assignmentsByMode = snap.assignmentsByMode;
           Store.state.mode = snap.mode;
           Store.state.selectedSheetIndex = snap.selectedSheetIndex;
@@ -4697,6 +5697,8 @@
         ZipBuilder,
         PurePdfBuilder,
         CanvasRenderer,
+        QualityChecker,
+        HistoryManager,
         Store,
         Exporters,
         runSelfTests
