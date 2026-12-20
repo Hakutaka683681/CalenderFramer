@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CalenderFramer v1.6 - 写真カレンダー制作スタジオ</title>
+  <title>CalenderFramer v1.6.1 - 写真カレンダー制作スタジオ</title>
   <style>
     /* ==========================================================================
        1. デザインシステム変数 & ベーススタイル
@@ -731,10 +731,14 @@
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      padding: 14px;
+      overscroll-behavior: contain;
+      padding: 14px 14px 28px;
       display: flex;
       flex-direction: column;
       gap: 14px;
+    }
+    .inspector-body > * {
+      flex-shrink: 0;
     }
 
     .field-group {
@@ -848,41 +852,22 @@
       color: var(--text-secondary);
     }
 
-    .inspector-details {
+    .inspector-section {
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
       background: rgba(15, 23, 42, 0.36);
-      overflow: hidden;
+      flex-shrink: 0;
     }
-    .inspector-details > summary {
-      list-style: none;
-      cursor: pointer;
+    .inspector-section-title {
       padding: 8px 10px;
       font-size: 12px;
       font-weight: 700;
       color: var(--text-secondary);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      user-select: none;
       background: rgba(30, 41, 59, 0.55);
-    }
-    .inspector-details > summary::-webkit-details-marker {
-      display: none;
-    }
-    .inspector-details > summary::after {
-      content: '▸';
-      font-size: 11px;
-      color: var(--text-muted);
-      transition: transform 0.14s;
-    }
-    .inspector-details[open] > summary::after {
-      transform: rotate(90deg);
-    }
-    .inspector-details[open] > summary {
       border-bottom: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
     }
-    .inspector-details-body {
+    .inspector-section-body {
       padding: 10px;
       display: flex;
       flex-direction: column;
@@ -1044,7 +1029,7 @@
         <div class="brand">
           <div class="brand-icon">CF</div>
           <span>CalenderFramer</span>
-          <span class="version-badge">v1.6</span>
+          <span class="version-badge">v1.6.1</span>
         </div>
         <div class="toolbar-divider"></div>
         <div class="history-btn-group" role="group" aria-label="履歴操作">
@@ -1163,7 +1148,7 @@
       /* ========================================================================
        * 1. 定数・プリセット定義 & 共通サニタイザ
        * ======================================================================== */
-      const APP_VERSION = '1.6';
+      const APP_VERSION = '1.6.1';
       const MAX_HISTORY = 30;
       const MAX_CANVAS_DIM = 8192;
       const MAX_CANVAS_PIXELS = 50000000;
@@ -1820,15 +1805,18 @@
 
             const cellMin = Math.min(colW, rowH);
             const isCompact3m = count === 3;
-            const fontScale = PhotoTransformMath.clamp(Number(labelConfig?.fontScale) || 1.0, 0.8, 1.3);
+            const fallbackScale = Number.isFinite(Number(labelConfig?.fontScale)) ? Number(labelConfig.fontScale) : 1.0;
+            const headerFontScale = PhotoTransformMath.clamp(Number(labelConfig?.headerFontScale ?? fallbackScale) || 1.0, 0.7, 1.4);
+            const weekdayFontScale = PhotoTransformMath.clamp(Number(labelConfig?.weekdayFontScale ?? fallbackScale) || 1.0, 0.7, 1.4);
+            const dayFontScale = PhotoTransformMath.clamp(Number(labelConfig?.dayFontScale ?? fallbackScale) || 1.0, 0.7, 1.4);
             const baseHeader = Math.max(2.2, Math.min(headerH * 0.64, blockW * (isCompact3m ? 0.125 : 0.11)));
             const baseWeekday = Math.max(1.5, Math.min(weekdayH * 0.58, colW * (isCompact3m ? 0.46 : 0.42)));
             const baseDay = Math.max(1.6, Math.min(cellMin * (isCompact3m ? 0.54 : 0.48), rowH * (isCompact3m ? 0.62 : 0.56)));
             const baseHoliday = Math.max(1.05, Math.min(baseDay * 0.34, rowH * 0.22));
-            const headerFontSizeMm = Math.min(headerH * 0.82, baseHeader * fontScale);
-            const weekdayFontSizeMm = Math.min(weekdayH * 0.78, colW * 0.62, baseWeekday * fontScale);
-            const dayFontSizeMm = Math.min(rowH * 0.78, colW * 0.68, baseDay * fontScale);
-            const holidayFontSizeMm = Math.min(rowH * 0.26, baseHoliday * fontScale);
+            const headerFontSizeMm = Math.min(headerH * 0.84, baseHeader * headerFontScale);
+            const weekdayFontSizeMm = Math.min(weekdayH * 0.80, colW * 0.64, baseWeekday * weekdayFontScale);
+            const dayFontSizeMm = Math.min(rowH * 0.80, colW * 0.70, baseDay * dayFontScale);
+            const holidayFontSizeMm = Math.min(rowH * 0.27, baseHoliday * dayFontScale);
             const canShowHolidayName = colW >= 6.5 && rowH >= 5.5;
 
             return {
@@ -3199,7 +3187,9 @@
           showHolidays: true,
           showHolidayNames: true,
           fontStyle: 'gothic',
-          fontScale: 1.0,
+          headerFontScale: 1.0,
+          weekdayFontScale: 1.0,
+          dayFontScale: 1.0,
           headerAlign: 'center',
           dayAlign: 'center',
           holidayColor: '#DC2626',
@@ -4002,12 +3992,6 @@
        * 14. UIController: ツールバー・左ペイン・右インスペクタ・モーダル制御
        * ======================================================================== */
       const UIController = {
-        _detailOpenState: {
-          typography: true,
-          colors: true,
-          photoDecor: true,
-          printGuides: false
-        },
         showToast(msg, type = 'ok') {
           const stack = document.getElementById('toastStack');
           const el = document.createElement('div');
@@ -4438,15 +4422,6 @@
           else if (state.activeTab === 'photo') this.buildPhotoTab(body, state);
           else if (state.activeTab === 'label') this.buildLabelTab(body, state);
           else this.buildLayoutTab(body, state);
-
-          // 折りたたみセクションの開閉状態を保持 (v1.6 UX保護)
-          body.querySelectorAll('details.inspector-details[data-detail-key]').forEach((det) => {
-            const key = det.dataset.detailKey;
-            det.open = Boolean(this._detailOpenState[key]);
-            det.addEventListener('toggle', () => {
-              this._detailOpenState[key] = det.open;
-            });
-          });
         },
 
         buildCanvasTab(body, state) {
@@ -4735,9 +4710,9 @@
               </div>
             ` : ''}
 
-            <details class="inspector-details" data-detail-key="typography" open>
-              <summary>タイポグラフィ設定</summary>
-              <div class="inspector-details-body">
+            <div class="inspector-section">
+              <div class="inspector-section-title">タイポグラフィ設定</div>
+              <div class="inspector-section-body">
                 <div>
                   <div class="field-hint" style="margin-bottom:3px;">フォントスタイル</div>
                   <select id="selFontStyle" class="select">
@@ -4745,9 +4720,18 @@
                   </select>
                 </div>
                 <div>
-                  <div class="field-label" style="margin-bottom:2px;"><span>文字サイズ倍率</span><span id="valFontScale">${Math.round((l.fontScale || 1) * 100)}%</span></div>
-                  <input id="inpFontScale" type="range" class="range-input" min="0.8" max="1.3" step="0.05" value="${l.fontScale || 1.0}" />
+                  <div class="field-label" style="margin-bottom:2px;"><span>月見出しのサイズ倍率</span><span id="valHeaderFontScale">${Math.round((l.headerFontScale ?? 1) * 100)}%</span></div>
+                  <input id="inpHeaderFontScale" type="range" class="range-input" min="0.7" max="1.4" step="0.05" value="${l.headerFontScale ?? 1.0}" />
                 </div>
+                <div>
+                  <div class="field-label" style="margin-bottom:2px;"><span>曜日のサイズ倍率</span><span id="valWeekdayFontScale">${Math.round((l.weekdayFontScale ?? 1) * 100)}%</span></div>
+                  <input id="inpWeekdayFontScale" type="range" class="range-input" min="0.7" max="1.4" step="0.05" value="${l.weekdayFontScale ?? 1.0}" />
+                </div>
+                <div>
+                  <div class="field-label" style="margin-bottom:2px;"><span>日付のサイズ倍率</span><span id="valDayFontScale">${Math.round((l.dayFontScale ?? 1) * 100)}%</span></div>
+                  <input id="inpDayFontScale" type="range" class="range-input" min="0.7" max="1.4" step="0.05" value="${l.dayFontScale ?? 1.0}" />
+                </div>
+                <button type="button" id="btnResetFontScales" class="btn btn-sm btn-block">文字サイズをすべて100%に戻す</button>
                 <div>
                   <div class="field-hint" style="margin-bottom:3px;">月見出しの配置</div>
                   <div class="segmented" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
@@ -4765,11 +4749,11 @@
                   </div>
                 </div>
               </div>
-            </details>
+            </div>
 
-            <details class="inspector-details" data-detail-key="colors" open>
-              <summary>文字カラー設定</summary>
-              <div class="inspector-details-body">
+            <div class="inspector-section">
+              <div class="inspector-section-title">文字カラー設定</div>
+              <div class="inspector-section-body">
                 <div class="row-2">
                   <label class="field-hint">日曜<br /><input id="colSun" type="color" value="${escapeHtml(l.sundayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
                   <label class="field-hint">土曜<br /><input id="colSat" type="color" value="${escapeHtml(l.saturdayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
@@ -4777,7 +4761,7 @@
                   <label class="field-hint">平日・見出<br /><input id="colDay" type="color" value="${escapeHtml(l.weekdayColor)}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
                 </div>
               </div>
-            </details>
+            </div>
           `;
 
           body.querySelector('#btnWeekSun').addEventListener('click', () => Store.updateLabel({ weekStart: 'sunday' }));
@@ -4790,13 +4774,33 @@
           body.querySelector('#selFontStyle').addEventListener('change', (e) => Store.updateLabel({ fontStyle: e.target.value }));
 
           this.bindLiveRange(
-            body.querySelector('#inpFontScale'),
+            body.querySelector('#inpHeaderFontScale'),
             (val) => {
-              body.querySelector('#valFontScale').textContent = `${Math.round(val * 100)}%`;
-              Store.updateLabel({ fontScale: val }, 'preview-only', true);
+              body.querySelector('#valHeaderFontScale').textContent = `${Math.round(val * 100)}%`;
+              Store.updateLabel({ headerFontScale: val }, 'preview-only', true);
             },
-            (val) => Store.updateLabel({ fontScale: val }, 'all', true)
+            (val) => Store.updateLabel({ headerFontScale: val }, 'all', true)
           );
+          this.bindLiveRange(
+            body.querySelector('#inpWeekdayFontScale'),
+            (val) => {
+              body.querySelector('#valWeekdayFontScale').textContent = `${Math.round(val * 100)}%`;
+              Store.updateLabel({ weekdayFontScale: val }, 'preview-only', true);
+            },
+            (val) => Store.updateLabel({ weekdayFontScale: val }, 'all', true)
+          );
+          this.bindLiveRange(
+            body.querySelector('#inpDayFontScale'),
+            (val) => {
+              body.querySelector('#valDayFontScale').textContent = `${Math.round(val * 100)}%`;
+              Store.updateLabel({ dayFontScale: val }, 'preview-only', true);
+            },
+            (val) => Store.updateLabel({ dayFontScale: val }, 'all', true)
+          );
+          body.querySelector('#btnResetFontScales').addEventListener('click', () => {
+            Store.updateLabel({ headerFontScale: 1.0, weekdayFontScale: 1.0, dayFontScale: 1.0 });
+            this.showToast('文字サイズ倍率をすべて100%に戻しました');
+          });
 
           body.querySelector('#btnHdrAlignLeft').addEventListener('click', () => Store.updateLabel({ headerAlign: 'left' }));
           body.querySelector('#btnHdrAlignCenter').addEventListener('click', () => Store.updateLabel({ headerAlign: 'center' }));
@@ -4883,9 +4887,9 @@
               ${lay.photoBorderless ? '<span class="field-hint">※フチなし時はカレンダー側の余白として適用されます</span>' : ''}
             </div>
 
-            <details class="inspector-details" data-detail-key="photoDecor" open>
-              <summary>写真枠の装飾（角丸・枠線）</summary>
-              <div class="inspector-details-body">
+            <div class="inspector-section">
+              <div class="inspector-section-title">写真枠の装飾（角丸・枠線）</div>
+              <div class="inspector-section-body">
                 <div class="field-group">
                   <div class="field-label"><span>写真枠の角丸</span><span id="valPhotoRadius">${lay.photoBorderless ? '0 mm (抑止中)' : `${lay.photoRadiusMm || 0} mm`}</span></div>
                   <input id="inpPhotoRadius" type="range" class="range-input" min="0" max="12" step="0.5" value="${lay.photoRadiusMm || 0}" ${lay.photoBorderless ? 'disabled' : ''} />
@@ -4903,11 +4907,11 @@
                   </div>
                 </div>
               </div>
-            </details>
+            </div>
 
-            <details class="inspector-details" data-detail-key="printGuides">
-              <summary>印刷・断裁ガイド（プレビュー専用）</summary>
-              <div class="inspector-details-body">
+            <div class="inspector-section">
+              <div class="inspector-section-title">印刷・断裁ガイド（プレビュー専用）</div>
+              <div class="inspector-section-body">
                 <label class="checkbox-row">
                   <input id="chkPrintGuides" type="checkbox" ${state.view?.showPrintGuides ? 'checked' : ''} />
                   <span>安全マージン・断裁ガイドを表示する</span>
@@ -4921,7 +4925,7 @@
                 </div>
                 <span class="field-hint">※ガイド線はプレビュー確認専用です。書き出しJPG / PDFには一切印刷されません。</span>
               </div>
-            </details>
+            </div>
 
             <label class="checkbox-row">
               <input id="chkSeparators" type="checkbox" ${lay.showSeparators ? 'checked' : ''} />
@@ -5204,11 +5208,11 @@
           assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
           assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
           assert('escapeHtml sanitizes tags & quotes', escapeHtml('<b>"A"&\'</b>') === '&lt;b&gt;&quot;A&quot;&amp;&#39;&lt;/b&gt;');
-          assert('APP_VERSION is 1.6', APP_VERSION === '1.6');
+          assert('APP_VERSION is 1.6.1', APP_VERSION === '1.6.1');
           assert('Default view printGuides is false & safeMargin 3mm', Store.state.view.showPrintGuides === false && Store.state.view.safeMarginMm === 3 && Store.state.canvas.bleedMm === 0);
           assert('Default showHolidays is true', Store.state.label.showHolidays === true);
           assert('Default showHolidayNames is true', Store.state.label.showHolidayNames === true);
-          assert('Default typography presets', Store.state.label.fontStyle === 'gothic' && Store.state.label.fontScale === 1.0 && Store.state.label.headerAlign === 'center' && Store.state.label.dayAlign === 'center');
+          assert('Default typography presets', Store.state.label.fontStyle === 'gothic' && Store.state.label.headerFontScale === 1.0 && Store.state.label.weekdayFontScale === 1.0 && Store.state.label.dayFontScale === 1.0 && Store.state.label.headerAlign === 'center' && Store.state.label.dayAlign === 'center');
           assert('Default photo frame decoration', Store.state.layout.photoRadiusMm === 0 && Store.state.layout.photoBorderWidthMm === 0);
           assert('Default templateId is photo-top', Store.state.layout.templateId === 'photo-top');
           assert('Default photoBorderless is false', Store.state.layout.photoBorderless === false);
@@ -5495,10 +5499,28 @@
           }
           assert('Font preset fallback to gothic', LabelFormatter.getFontStack({ fontStyle: 'unknown' }) === FONT_STYLE_PRESETS.gothic.stack);
 
-          const gSmall = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, fontScale: 0.8 });
-          const gMid = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, fontScale: 1.0 });
-          const gBig = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, fontScale: 1.3 });
-          assert('fontScale monotonic & clamped', gSmall.blocks[0].dayFontSizeMm < gMid.blocks[0].dayFontSizeMm && gMid.blocks[0].dayFontSizeMm < gBig.blocks[0].dayFontSizeMm && gBig.blocks[0].dayFontSizeMm <= gBig.blocks[0].rowH * 0.78 + 0.001);
+          const gSmall = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, headerFontScale: 0.7, weekdayFontScale: 0.7, dayFontScale: 0.7 });
+          const gMid = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, headerFontScale: 1.0, weekdayFontScale: 1.0, dayFontScale: 1.0 });
+          const gBig = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, headerFontScale: 1.4, weekdayFontScale: 1.4, dayFontScale: 1.4 });
+          assert('Independent fontScales monotonic & clamped',
+            gSmall.blocks[0].headerFontSizeMm < gMid.blocks[0].headerFontSizeMm &&
+            gMid.blocks[0].headerFontSizeMm < gBig.blocks[0].headerFontSizeMm &&
+            gSmall.blocks[0].weekdayFontSizeMm < gMid.blocks[0].weekdayFontSizeMm &&
+            gMid.blocks[0].weekdayFontSizeMm < gBig.blocks[0].weekdayFontSizeMm &&
+            gSmall.blocks[0].dayFontSizeMm < gMid.blocks[0].dayFontSizeMm &&
+            gMid.blocks[0].dayFontSizeMm < gBig.blocks[0].dayFontSizeMm &&
+            gBig.blocks[0].dayFontSizeMm <= gBig.blocks[0].rowH * 0.80 + 0.001
+          );
+          // 独立性・非干渉検証
+          const gHdrOnly = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, headerFontScale: 1.3, weekdayFontScale: 1.0, dayFontScale: 1.0 });
+          assert('headerFontScale affects only header', gHdrOnly.blocks[0].headerFontSizeMm > gMid.blocks[0].headerFontSizeMm && gHdrOnly.blocks[0].weekdayFontSizeMm === gMid.blocks[0].weekdayFontSizeMm && gHdrOnly.blocks[0].dayFontSizeMm === gMid.blocks[0].dayFontSizeMm);
+          const gWdOnly = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, headerFontScale: 1.0, weekdayFontScale: 0.8, dayFontScale: 1.0 });
+          assert('weekdayFontScale affects only weekday', gWdOnly.blocks[0].weekdayFontSizeMm < gMid.blocks[0].weekdayFontSizeMm && gWdOnly.blocks[0].headerFontSizeMm === gMid.blocks[0].headerFontSizeMm && gWdOnly.blocks[0].dayFontSizeMm === gMid.blocks[0].dayFontSizeMm);
+          const gDayOnly = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { ...Store.state.label, headerFontScale: 1.0, weekdayFontScale: 1.0, dayFontScale: 1.25 });
+          assert('dayFontScale affects only day & holiday', gDayOnly.blocks[0].dayFontSizeMm > gMid.blocks[0].dayFontSizeMm && gDayOnly.blocks[0].holidayFontSizeMm > gMid.blocks[0].holidayFontSizeMm && gDayOnly.blocks[0].headerFontSizeMm === gMid.blocks[0].headerFontSizeMm && gDayOnly.blocks[0].weekdayFontSizeMm === gMid.blocks[0].weekdayFontSizeMm);
+          // 旧 fontScale 単一プロパティ後方互換フォールバック検証
+          const gLegacy = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [1], { fontScale: 1.2 });
+          assert('Legacy fontScale fallback applies to all 3 parts', gLegacy.blocks[0].headerFontSizeMm > gMid.blocks[0].headerFontSizeMm && gLegacy.blocks[0].weekdayFontSizeMm > gMid.blocks[0].weekdayFontSizeMm && gLegacy.blocks[0].dayFontSizeMm > gMid.blocks[0].dayFontSizeMm);
 
           // フチあり/フチなし × 4方向の写真枠スタイル安全制御検証
           const a4 = CANVAS_PRESETS.a4;
@@ -5547,7 +5569,7 @@
               year: 2027,
               canvas: { widthMm: 210, heightMm: 297, dpi: 300, backgroundColor: '#FFFFFF' },
               layout: { ...Store.state.layout, photoRadiusMm: 8, photoBorderWidthMm: 2 },
-              label: { ...Store.state.label, fontStyle: 'mincho', fontScale: 1.25, headerAlign: 'left', dayAlign: 'right' }
+              label: { ...Store.state.label, fontStyle: 'mincho', headerFontScale: 1.25, weekdayFontScale: 0.85, dayFontScale: 1.1, headerAlign: 'left', dayAlign: 'right' }
             };
             const typGeom = LayoutEngine.computeSheetLayout(typState.canvas, typState.layout, '1m', [3], typState.label);
             const ca = typGeom.calendarArea;
@@ -5664,6 +5686,14 @@
               Store.setYear(2025 + (k % 10));
             }
             assert('History stack capped at MAX_HISTORY (30)', HistoryManager.past.length === MAX_HISTORY);
+
+            // v1.6.1 部位別文字サイズ一括リセット＋Undo/Redo 復元テスト
+            HistoryManager.reset();
+            Store.updateLabel({ headerFontScale: 1.35, weekdayFontScale: 0.8, dayFontScale: 1.1 });
+            Store.updateLabel({ headerFontScale: 1.0, weekdayFontScale: 1.0, dayFontScale: 1.0 });
+            assert('Reset fontScales sets all to 1.0', Store.state.label.headerFontScale === 1.0 && Store.state.label.weekdayFontScale === 1.0 && Store.state.label.dayFontScale === 1.0);
+            assert('Undo restores asymmetric fontScales', Store.undo() === true && Store.state.label.headerFontScale === 1.35 && Store.state.label.weekdayFontScale === 0.8 && Store.state.label.dayFontScale === 1.1);
+            assert('Redo re-applies 1.0 reset', Store.redo() === true && Store.state.label.headerFontScale === 1.0 && Store.state.label.weekdayFontScale === 1.0 && Store.state.label.dayFontScale === 1.0);
             HistoryManager.reset();
           }
 
