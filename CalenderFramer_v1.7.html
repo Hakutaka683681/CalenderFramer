@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CalenderFramer v1.6.1 - 写真カレンダー制作スタジオ</title>
+  <title>CalenderFramer v1.7 - 写真カレンダー制作スタジオ</title>
   <style>
     /* ==========================================================================
        1. デザインシステム変数 & ベーススタイル
@@ -447,6 +447,50 @@
       border-color: var(--accent);
       background: var(--accent-soft);
       box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .sheet-card.cover-card {
+      border-color: rgba(56, 189, 248, 0.48);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(39, 52, 73, 0.92));
+    }
+    .sheet-card.cover-card.active {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .cover-badge-mini {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: #082f49;
+      font-size: 9px;
+      font-weight: 800;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .cover-quick-btn {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px dashed var(--border-strong);
+      background: rgba(15, 23, 42, 0.45);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.14s, background 0.14s, color 0.14s;
+    }
+    .cover-quick-btn:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text-primary);
+    }
+    .toolbar-select-compact {
+      width: auto;
+      padding: 5px 6px;
+      font-weight: 600;
+      font-size: 12px;
     }
 
     .sheet-thumb {
@@ -1029,7 +1073,7 @@
         <div class="brand">
           <div class="brand-icon">CF</div>
           <span>CalenderFramer</span>
-          <span class="version-badge">v1.6.1</span>
+          <span class="version-badge">v1.7</span>
         </div>
         <div class="toolbar-divider"></div>
         <div class="history-btn-group" role="group" aria-label="履歴操作">
@@ -1041,6 +1085,7 @@
           <span style="color:var(--text-muted);font-size:12px;">対象年</span>
           <select id="yearSelect" class="select toolbar-select" aria-label="対象年"></select>
         </label>
+        <select id="startMonthSelect" class="select toolbar-select-compact" aria-label="開始月" title="開始月（4月始まり等の年またぎ自動繰上げ対応）"></select>
         <div class="segmented" id="modeSegmented" role="group" aria-label="カレンダー方式">
           <button type="button" data-mode="1m" class="active">1ヶ月×12枚</button>
           <button type="button" data-mode="2m">2ヶ月×6枚</button>
@@ -1148,7 +1193,7 @@
       /* ========================================================================
        * 1. 定数・プリセット定義 & 共通サニタイザ
        * ======================================================================== */
-      const APP_VERSION = '1.6.1';
+      const APP_VERSION = '1.7';
       const MAX_HISTORY = 30;
       const MAX_CANVAS_DIM = 8192;
       const MAX_CANVAS_PIXELS = 50000000;
@@ -1431,12 +1476,22 @@
           }
           return cells;
         },
-        getMonthsForSheet(mode, sheetIndex) {
+        /** 任意開始月における対象月の実効年を返す（例: 2027年4月始まり時の1〜3月 -> 2028） */
+        getEffectiveYear(baseYear, month1Based, startMonth = 1) {
+          const sm = Math.min(12, Math.max(1, Number(startMonth) || 1));
+          return month1Based < sm ? baseYear + 1 : baseYear;
+        },
+        /** 期間表記文字列を返す（1月始まり="2027", 4月始まり="2027 - 2028"） */
+        getPeriodLabel(baseYear, startMonth = 1) {
+          const sm = Math.min(12, Math.max(1, Number(startMonth) || 1));
+          return sm === 1 ? String(baseYear) : `${baseYear} - ${baseYear + 1}`;
+        },
+        getMonthsForSheet(mode, sheetIndex, startMonth = 1) {
+          const sm = Math.min(12, Math.max(1, Number(startMonth) || 1));
           const count = MODE_SPECS[mode].monthsPerSheet;
-          const start = sheetIndex * count + 1;
           const arr = [];
           for (let i = 0; i < count; i++) {
-            arr.push(start + i);
+            arr.push(((sm - 1 + sheetIndex * count + i) % 12) + 1);
           }
           return arr;
         }
@@ -1473,12 +1528,18 @@
           }
           return labelConfig.showYearInHeader ? `${year}  ${monthText}` : monthText;
         },
-        getSheetShortTitle(months, labelConfig) {
+        getSheetShortTitle(months, labelConfig, baseYear = null, startMonth = 1) {
+          const sm = Math.min(12, Math.max(1, Number(startMonth) || 1));
+          const fmtOne = (m) => {
+            const effYear = baseYear !== null ? CalendarGenerator.getEffectiveYear(baseYear, m, sm) : null;
+            const showRolledYear = sm > 1 && baseYear !== null && effYear !== baseYear;
+            return this.getMonthLabel(m, { ...labelConfig, showYearInHeader: showRolledYear }, effYear ?? 0);
+          };
           if (months.length === 1) {
-            return this.getMonthLabel(months[0], { ...labelConfig, showYearInHeader: false }, 2027);
+            return fmtOne(months[0]);
           }
-          const first = this.getMonthLabel(months[0], { ...labelConfig, showYearInHeader: false }, 2027);
-          const last = this.getMonthLabel(months[months.length - 1], { ...labelConfig, showYearInHeader: false }, 2027);
+          const first = fmtOne(months[0]);
+          const last = fmtOne(months[months.length - 1]);
           return `${first} 〜 ${last}`;
         },
         /** フォントスタイルに応じたCSS/Canvasフォントスタックを返す (v1.5) */
@@ -1557,6 +1618,8 @@
          */
         computeBlockRenderModel(blk, state) {
           const { label, layout, year } = state;
+          const startMonth = Math.min(12, Math.max(1, Number(state.startMonth) || 1));
+          const effectiveYear = CalendarGenerator.getEffectiveYear(year, blk.month, startMonth);
           const fontStack = LabelFormatter.getFontStack(label);
           const headerAlign = label.headerAlign || 'center';
           const dayAlign = label.dayAlign || 'center';
@@ -1565,7 +1628,7 @@
           const colRatio = dayAlign === 'left' ? 0.14 : dayAlign === 'right' ? 0.86 : 0.5;
           const cellFitW = blk.colW * (dayAlign === 'center' ? 1.0 : 0.82);
 
-          const headerText = LabelFormatter.getMonthLabel(blk.month, label, year);
+          const headerText = LabelFormatter.getMonthLabel(blk.month, label, effectiveYear);
           const headerFitMm = blk.w * (headerAlign === 'center' ? 1.0 : 0.94);
           const headerXMm = headerAlign === 'left'
             ? blk.x + blk.colW * 0.15
@@ -1589,7 +1652,7 @@
             });
           }
 
-          const rawCells = CalendarGenerator.generateMonthGrid(year, blk.month, label.weekStart, Boolean(label.showHolidays));
+          const rawCells = CalendarGenerator.generateMonthGrid(effectiveYear, blk.month, label.weekStart, Boolean(label.showHolidays));
           const days = [];
           for (let i = 0; i < rawCells.length; i++) {
             const cell = rawCells[i];
@@ -1625,6 +1688,7 @@
 
           return {
             fontStack,
+            effectiveYear,
             headerAlign,
             dayAlign,
             headerAnchor,
@@ -1644,6 +1708,114 @@
             } : null,
             weekdays,
             days
+          };
+        },
+
+        /**
+         * 表紙（カバー）シートの単一 mm 座標レイアウト＆テキスト配置モデルを算出 (v1.7)
+         */
+        computeCoverLayout(canvasConfig, layoutConfig, coverConfig, labelConfig, baseYear, startMonth = 1) {
+          const W = canvasConfig.widthMm;
+          const H = canvasConfig.heightMm;
+          const margin = Math.min(layoutConfig?.marginMm ?? 10, Math.min(W, H) * 0.14);
+          const innerX = margin;
+          const innerY = margin;
+          const innerW = Math.max(10, W - margin * 2);
+          const innerH = Math.max(10, H - margin * 2);
+          const gap = Math.max(3, Math.min(7, Math.min(W, H) * 0.03));
+          const borderless = Boolean(layoutConfig?.photoBorderless);
+          const style = coverConfig?.layoutStyle || 'photo-top';
+          const fontStack = LabelFormatter.getFontStack(labelConfig);
+
+          let photoFrame;
+          let textArea;
+          let overlayBand = null;
+          let effectiveLayoutForStyle = layoutConfig;
+          let textColor = coverConfig?.textColor || '#1E293B';
+          let subtitleColor = textColor;
+          let accentColor = coverConfig?.accentColor || '#38BDF8';
+
+          if (style === 'full-bleed-overlay') {
+            photoFrame = { x: 0, y: 0, w: W, h: H };
+            const bandH = Math.max(24, H * 0.30);
+            overlayBand = { x: 0, y: H - bandH, w: W, h: bandH, fill: 'rgba(15, 23, 42, 0.56)' };
+            textArea = { x: innerX, y: H - bandH + bandH * 0.10, w: innerW, h: bandH * 0.80 };
+            effectiveLayoutForStyle = { ...layoutConfig, photoBorderless: true, photoRadiusMm: 0, photoBorderWidthMm: 0 };
+            textColor = '#FFFFFF';
+            subtitleColor = 'rgba(241, 245, 249, 0.92)';
+          } else if (style === 'photo-bottom') {
+            const pRatio = 0.64;
+            if (borderless) {
+              const pH = Math.max(12, (H - margin - gap) * pRatio);
+              const tH = Math.max(12, H - margin - pH - gap);
+              textArea = { x: innerX, y: margin, w: innerW, h: tH };
+              photoFrame = { x: 0, y: H - pH, w: W, h: pH };
+            } else {
+              const pH = (innerH - gap) * pRatio;
+              const tH = innerH - gap - pH;
+              textArea = { x: innerX, y: innerY, w: innerW, h: tH };
+              photoFrame = { x: innerX, y: innerY + tH + gap, w: innerW, h: pH };
+            }
+          } else {
+            // photo-top (既定)
+            const pRatio = 0.64;
+            if (borderless) {
+              const pH = Math.max(12, (H - margin - gap) * pRatio);
+              const tH = Math.max(12, H - margin - pH - gap);
+              photoFrame = { x: 0, y: 0, w: W, h: pH };
+              textArea = { x: innerX, y: pH + gap, w: innerW, h: tH };
+            } else {
+              const pH = (innerH - gap) * pRatio;
+              const tH = innerH - gap - pH;
+              photoFrame = { x: innerX, y: innerY, w: innerW, h: pH };
+              textArea = { x: innerX, y: innerY + pH + gap, w: innerW, h: tH };
+            }
+          }
+
+          const photoStyle = this.computePhotoFrameStyle(photoFrame, canvasConfig, effectiveLayoutForStyle);
+
+          const rawYear = (coverConfig?.yearText ?? '').trim();
+          const yearText = coverConfig?.showYear !== false
+            ? (rawYear.length > 0 ? rawYear : CalendarGenerator.getPeriodLabel(baseYear, startMonth))
+            : '';
+          const titleText = (coverConfig?.title ?? '').trim();
+          const subtitleText = (coverConfig?.subtitle ?? '').trim();
+
+          const cx = textArea.x + textArea.w / 2;
+          const maxTextW = textArea.w * 0.90;
+          const baseMin = Math.min(textArea.w, textArea.h);
+
+          const yearFontSizeMm = Math.max(3.2, Math.min(textArea.h * 0.24, baseMin * 0.20, 18));
+          const titleFontSizeMm = Math.max(3.8, Math.min(textArea.h * 0.30, baseMin * 0.24, 20));
+          const subtitleFontSizeMm = Math.max(2.2, Math.min(textArea.h * 0.14, baseMin * 0.10, 9));
+
+          const hasYear = yearText.length > 0;
+          const hasTitle = titleText.length > 0;
+          const hasSub = subtitleText.length > 0;
+
+          const yearY = textArea.y + textArea.h * (hasTitle || hasSub ? 0.28 : 0.50);
+          const accentW = Math.min(textArea.w * 0.28, 42);
+          const accentY = textArea.y + textArea.h * (hasYear ? 0.48 : 0.28);
+          const accentH = Math.max(0.5, Math.min(1.4, Math.min(W, H) * 0.005));
+          const titleY = textArea.y + textArea.h * (hasYear ? (hasSub ? 0.67 : 0.72) : (hasSub ? 0.46 : 0.55));
+          const subtitleY = textArea.y + textArea.h * (hasYear ? 0.87 : 0.74);
+
+          return {
+            style,
+            photoFrame,
+            photoStyle,
+            textArea,
+            overlayBand,
+            fontStack,
+            accentColor,
+            textColor,
+            subtitleColor,
+            centerXMm: cx,
+            maxTextWMm: maxTextW,
+            year: hasYear ? { text: yearText, xMm: cx, yMm: yearY, baseFontSizeMm: yearFontSizeMm } : null,
+            accentLine: (hasYear || hasTitle) ? { x1Mm: cx - accentW / 2, x2Mm: cx + accentW / 2, yMm: accentY, heightMm: accentH } : null,
+            title: hasTitle ? { text: titleText, xMm: cx, yMm: titleY, baseFontSizeMm: titleFontSizeMm } : null,
+            subtitle: hasSub ? { text: subtitleText, xMm: cx, yMm: subtitleY, baseFontSizeMm: subtitleFontSizeMm } : null
           };
         },
 
@@ -2700,6 +2872,219 @@
         },
 
         /**
+         * 表紙テキスト要素（年号・アクセント線・タイトル・サブタイトル）を描画 (v1.7)
+         */
+        drawCoverText(ctx, coverGeom, pxPerMm, originXMm = 0, originYMm = 0, options = {}) {
+          const drawAccentLine = options.drawAccentLine !== false;
+          ctx.save();
+          ctx.textBaseline = 'middle';
+          ctx.textAlign = 'center';
+
+          if (coverGeom.year) {
+            const yPx = this.fitCanvasFontPx(
+              ctx,
+              coverGeom.year.text,
+              coverGeom.maxTextWMm * pxPerMm,
+              coverGeom.year.baseFontSizeMm * pxPerMm,
+              800,
+              coverGeom.fontStack
+            );
+            ctx.fillStyle = coverGeom.textColor;
+            ctx.font = `800 ${yPx}px ${coverGeom.fontStack}`;
+            ctx.fillText(coverGeom.year.text, (coverGeom.year.xMm - originXMm) * pxPerMm, (coverGeom.year.yMm - originYMm) * pxPerMm);
+          }
+
+          if (drawAccentLine && coverGeom.accentLine) {
+            const al = coverGeom.accentLine;
+            ctx.fillStyle = coverGeom.accentColor;
+            ctx.fillRect(
+              (al.x1Mm - originXMm) * pxPerMm,
+              (al.yMm - originYMm - al.heightMm / 2) * pxPerMm,
+              (al.x2Mm - al.x1Mm) * pxPerMm,
+              Math.max(1, al.heightMm * pxPerMm)
+            );
+          }
+
+          if (coverGeom.title) {
+            const tPx = this.fitCanvasFontPx(
+              ctx,
+              coverGeom.title.text,
+              coverGeom.maxTextWMm * pxPerMm,
+              coverGeom.title.baseFontSizeMm * pxPerMm,
+              700,
+              coverGeom.fontStack
+            );
+            ctx.fillStyle = coverGeom.textColor;
+            ctx.font = `700 ${tPx}px ${coverGeom.fontStack}`;
+            ctx.fillText(coverGeom.title.text, (coverGeom.title.xMm - originXMm) * pxPerMm, (coverGeom.title.yMm - originYMm) * pxPerMm);
+          }
+
+          if (coverGeom.subtitle) {
+            const sPx = this.fitCanvasFontPx(
+              ctx,
+              coverGeom.subtitle.text,
+              coverGeom.maxTextWMm * pxPerMm,
+              coverGeom.subtitle.baseFontSizeMm * pxPerMm,
+              500,
+              coverGeom.fontStack
+            );
+            ctx.fillStyle = coverGeom.subtitleColor;
+            ctx.font = `500 ${sPx}px ${coverGeom.fontStack}`;
+            ctx.fillText(coverGeom.subtitle.text, (coverGeom.subtitle.xMm - originXMm) * pxPerMm, (coverGeom.subtitle.yMm - originYMm) * pxPerMm);
+          }
+
+          ctx.restore();
+        },
+
+        /**
+         * 表紙1ページ全体をオフスクリーンCanvasへ高精細描画してJPEG Uint8Arrayを返す (v1.7)
+         */
+        async renderCoverToJpegBytes(state, quality = 0.92) {
+          await FontRuntime.ensureFontsReady();
+          const { canvas: cfg, layout, cover, label, year, startMonth, photoAssets } = state;
+          const safeSize = Units.getSafeCanvasSize(cfg.widthMm, cfg.heightMm, cfg.dpi);
+          const pxPerMm = safeSize.widthPx / cfg.widthMm;
+
+          const c = document.createElement('canvas');
+          c.width = safeSize.widthPx;
+          c.height = safeSize.heightPx;
+          const ctx = c.getContext('2d');
+
+          try {
+            ctx.fillStyle = cfg.backgroundColor || '#FFFFFF';
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            const coverGeom = LayoutEngine.computeCoverLayout(cfg, layout, cover, label, year, startMonth || 1);
+            const pf = coverGeom.photoFrame;
+            const ps = coverGeom.photoStyle;
+            const asset = cover.photoId ? photoAssets.get(cover.photoId) : null;
+
+            if (asset) {
+              const source = await ImageLoader.decodeFullResolutionSource(asset);
+              try {
+                const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, cover.photoTransform);
+                ctx.save();
+                if (ps.maxRadiusMm > 0) {
+                  this.traceRoundedRect(ctx, pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm, {
+                    tl: ps.radii.tl * pxPerMm,
+                    tr: ps.radii.tr * pxPerMm,
+                    br: ps.radii.br * pxPerMm,
+                    bl: ps.radii.bl * pxPerMm
+                  });
+                } else {
+                  ctx.beginPath();
+                  ctx.rect(pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm);
+                }
+                ctx.clip();
+                ctx.drawImage(
+                  source,
+                  place.drawX * pxPerMm,
+                  place.drawY * pxPerMm,
+                  place.drawnW * pxPerMm,
+                  place.drawnH * pxPerMm
+                );
+                ctx.restore();
+              } finally {
+                if (source && typeof source.close === 'function') source.close();
+              }
+            } else if (coverGeom.style === 'full-bleed-overlay') {
+              ctx.fillStyle = '#334155';
+              ctx.fillRect(pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm);
+            } else if (ps.borderWidthMm === 0) {
+              ctx.save();
+              ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+              ctx.lineWidth = Math.max(1, 0.25 * pxPerMm);
+              if (ps.maxRadiusMm > 0) {
+                this.traceRoundedRect(ctx, pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm, {
+                  tl: ps.radii.tl * pxPerMm,
+                  tr: ps.radii.tr * pxPerMm,
+                  br: ps.radii.br * pxPerMm,
+                  bl: ps.radii.bl * pxPerMm
+                });
+                ctx.stroke();
+              } else {
+                ctx.strokeRect(pf.x * pxPerMm, pf.y * pxPerMm, pf.w * pxPerMm, pf.h * pxPerMm);
+              }
+              ctx.restore();
+            }
+
+            this.drawPhotoFrameBorder(ctx, pf, ps, pxPerMm);
+
+            if (coverGeom.overlayBand) {
+              const ob = coverGeom.overlayBand;
+              ctx.fillStyle = ob.fill;
+              ctx.fillRect(ob.x * pxPerMm, ob.y * pxPerMm, ob.w * pxPerMm, ob.h * pxPerMm);
+            }
+
+            this.drawCoverText(ctx, coverGeom, pxPerMm, 0, 0, { drawAccentLine: true });
+
+            const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', quality));
+            if (!blob) throw new Error('表紙JPGの生成に失敗しました。');
+            return {
+              bytes: new Uint8Array(await blob.arrayBuffer()),
+              widthPx: c.width,
+              heightPx: c.height,
+              isClamped: safeSize.isClamped
+            };
+          } finally {
+            c.width = 0;
+            c.height = 0;
+          }
+        },
+
+        /**
+         * ハイブリッドPDF用に表紙テキスト領域のみ高精細ロスレス (/FlateDecode) で描画 (v1.7)
+         */
+        async renderCoverTextLayerForPdf(coverGeom, state) {
+          const { canvas: cfg } = state;
+          const ta = coverGeom.textArea;
+          const targetDpi = this.getCalendarPdfDpi(ta, cfg.dpi);
+          const safeSize = Units.getSafeCanvasSize(ta.w, ta.h, targetDpi);
+          const pxPerMm = safeSize.widthPx / ta.w;
+
+          const c = document.createElement('canvas');
+          c.width = safeSize.widthPx;
+          c.height = safeSize.heightPx;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+
+          try {
+            ctx.fillStyle = cfg.backgroundColor || '#FFFFFF';
+            ctx.fillRect(0, 0, c.width, c.height);
+            this.drawCoverText(ctx, coverGeom, pxPerMm, ta.x, ta.y, { drawAccentLine: true });
+
+            if (typeof CompressionStream === 'function') {
+              const imgData = ctx.getImageData(0, 0, c.width, c.height);
+              const compressed = await PurePdfBuilder.encodeRgbFlateStream(imgData.data, c.width, c.height);
+              return {
+                xPt: Units.mmToPt(ta.x),
+                yPt: Units.toPdfRectY(ta.y, ta.h, cfg.heightMm),
+                wPt: Units.mmToPt(ta.w),
+                hPt: Units.mmToPt(ta.h),
+                bytes: compressed,
+                widthPx: c.width,
+                heightPx: c.height,
+                filter: 'FlateDecode'
+              };
+            }
+            const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.98));
+            if (!blob) throw new Error('表紙PDFテキストレイヤーの生成に失敗しました。');
+            return {
+              xPt: Units.mmToPt(ta.x),
+              yPt: Units.toPdfRectY(ta.y, ta.h, cfg.heightMm),
+              wPt: Units.mmToPt(ta.w),
+              hPt: Units.mmToPt(ta.h),
+              bytes: new Uint8Array(await blob.arrayBuffer()),
+              widthPx: c.width,
+              heightPx: c.height,
+              filter: 'DCTDecode'
+            };
+          } finally {
+            c.width = 0;
+            c.height = 0;
+          }
+        },
+
+        /**
          * ハイブリッドPDF用に写真枠のみ高DPI切り出しJPEGを生成（角丸時は背景色と合成抜型）
          */
         async renderPhotoCropForPdf(sheet, photoFrame, state, photoStyle = null) {
@@ -2759,6 +3144,109 @@
       };
 
       const Exporters = {
+        getPeriodFileTag(state) {
+          const sm = Math.min(12, Math.max(1, Number(state.startMonth) || 1));
+          return sm > 1 ? `${state.year}-${state.year + 1}_m${String(sm).padStart(2, '0')}` : `${state.year}`;
+        },
+
+        appendPhotoBorderForPdf(lines, pf, ps, pageHeightMm) {
+          if (!ps || ps.borderWidthMm <= 0) return null;
+          const bRgb = hexToRgb01(ps.borderColor);
+          const bwMm = ps.borderWidthMm;
+          const half = bwMm / 2;
+          const bwPt = Units.mmToPt(bwMm);
+          if (ps.isFullBorder) {
+            return {
+              xPt: Units.mmToPt(pf.x + half),
+              yPt: Units.toPdfRectY(pf.y + half, pf.h - bwMm, pageHeightMm),
+              wPt: Units.mmToPt(pf.w - bwMm),
+              hPt: Units.mmToPt(pf.h - bwMm),
+              rPt: Units.mmToPt(Math.max(0, ps.maxRadiusMm - half)),
+              widthPt: bwPt,
+              rgb: bRgb
+            };
+          }
+          if (ps.edges.bottom) {
+            const yPt = Units.mmToPt(pageHeightMm - (pf.y + pf.h - half));
+            lines.push({ x1Pt: Units.mmToPt(pf.x), y1Pt: yPt, x2Pt: Units.mmToPt(pf.x + pf.w), y2Pt: yPt, widthPt: bwPt, rgb: bRgb });
+          }
+          if (ps.edges.top) {
+            const yPt = Units.mmToPt(pageHeightMm - (pf.y + half));
+            lines.push({ x1Pt: Units.mmToPt(pf.x), y1Pt: yPt, x2Pt: Units.mmToPt(pf.x + pf.w), y2Pt: yPt, widthPt: bwPt, rgb: bRgb });
+          }
+          if (ps.edges.right) {
+            const xPt = Units.mmToPt(pf.x + pf.w - half);
+            lines.push({ x1Pt: xPt, y1Pt: Units.mmToPt(pageHeightMm - pf.y), x2Pt: xPt, y2Pt: Units.mmToPt(pageHeightMm - (pf.y + pf.h)), widthPt: bwPt, rgb: bRgb });
+          }
+          if (ps.edges.left) {
+            const xPt = Units.mmToPt(pf.x + half);
+            lines.push({ x1Pt: xPt, y1Pt: Units.mmToPt(pageHeightMm - pf.y), x2Pt: xPt, y2Pt: Units.mmToPt(pageHeightMm - (pf.y + pf.h)), widthPt: bwPt, rgb: bRgb });
+          }
+          return null;
+        },
+
+        async buildCoverPdfPage(state) {
+          const { canvas: cfg, layout, cover, label, year, startMonth } = state;
+          const pageWpt = Units.mmToPt(cfg.widthMm);
+          const pageHpt = Units.mmToPt(cfg.heightMm);
+          const bgRgb = hexToRgb01(cfg.backgroundColor || '#FFFFFF');
+          const coverGeom = LayoutEngine.computeCoverLayout(cfg, layout, cover, label, year, startMonth || 1);
+
+          if (coverGeom.style === 'full-bleed-overlay') {
+            const fullRes = await CanvasRenderer.renderCoverToJpegBytes(state, 0.94);
+            return {
+              widthPt: pageWpt,
+              heightPt: pageHpt,
+              bgRgb,
+              photo: {
+                xPt: 0,
+                yPt: 0,
+                wPt: pageWpt,
+                hPt: pageHpt,
+                bytes: fullRes.bytes,
+                widthPx: fullRes.widthPx,
+                heightPx: fullRes.heightPx,
+                filter: 'DCTDecode'
+              },
+              calendar: null,
+              lines: []
+            };
+          }
+
+          const pf = coverGeom.photoFrame;
+          const ps = coverGeom.photoStyle;
+          const cropRes = await CanvasRenderer.renderPhotoCropForPdf(cover, pf, state, ps);
+          const textLayer = await CanvasRenderer.renderCoverTextLayerForPdf(coverGeom, state);
+          const lines = [];
+          const photoBorder = this.appendPhotoBorderForPdf(lines, pf, ps, cfg.heightMm);
+
+          return {
+            widthPt: pageWpt,
+            heightPt: pageHpt,
+            bgRgb,
+            photo: cropRes ? {
+              xPt: Units.mmToPt(pf.x),
+              yPt: Units.toPdfRectY(pf.y, pf.h, cfg.heightMm),
+              wPt: Units.mmToPt(pf.w),
+              hPt: Units.mmToPt(pf.h),
+              bytes: cropRes.bytes,
+              widthPx: cropRes.widthPx,
+              heightPx: cropRes.heightPx,
+              filter: 'DCTDecode'
+            } : null,
+            emptyPhotoRect: (!cropRes && ps.borderWidthMm === 0) ? {
+              xPt: Units.mmToPt(pf.x),
+              yPt: Units.toPdfRectY(pf.y, pf.h, cfg.heightMm),
+              wPt: Units.mmToPt(pf.w),
+              hPt: Units.mmToPt(pf.h),
+              rPt: Units.mmToPt(ps.maxRadiusMm)
+            } : null,
+            photoBorder,
+            calendar: textLayer,
+            lines
+          };
+        },
+
         triggerDownload(blob, filename) {
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -2771,17 +3259,33 @@
         },
 
         async exportJpg(state, options, onProgress, abortSignal) {
-          const { scope, sheetIndex, quality } = options;
-          const targets = scope === 'single' ? [state.sheets[sheetIndex]] : state.sheets;
+          const { scope, sheetIndex, quality, isCover } = options;
+          const periodTag = this.getPeriodFileTag(state);
 
-          if (targets.length === 1) {
+          if (scope === 'single' && isCover) {
+            onProgress(0, 1, '表紙JPGを生成中...');
+            const res = await CanvasRenderer.renderCoverToJpegBytes(state, quality);
+            if (abortSignal?.aborted) throw new Error('キャンセルされました');
+            this.triggerDownload(
+              new Blob([res.bytes], { type: 'image/jpeg' }),
+              `CalenderFramer_${periodTag}_${state.mode}_cover.jpg`
+            );
+            onProgress(1, 1, '完了');
+            return { count: 1, isClamped: res.isClamped };
+          }
+
+          const targets = scope === 'single' ? [state.sheets[sheetIndex]] : state.sheets;
+          const includeCover = scope === 'all' && Boolean(state.cover?.enabled);
+          const totalCount = targets.length + (includeCover ? 1 : 0);
+
+          if (totalCount === 1) {
             onProgress(0, 1, 'JPGを生成中...');
             const res = await CanvasRenderer.renderSheetToJpegBytes(targets[0], state, quality);
             if (abortSignal?.aborted) throw new Error('キャンセルされました');
             const num = String(targets[0].sheetIndex + 1).padStart(2, '0');
             this.triggerDownload(
               new Blob([res.bytes], { type: 'image/jpeg' }),
-              `CalenderFramer_${state.year}_${state.mode}_sheet${num}.jpg`
+              `CalenderFramer_${periodTag}_${state.mode}_sheet${num}.jpg`
             );
             onProgress(1, 1, '完了');
             return { count: 1, isClamped: res.isClamped };
@@ -2789,34 +3293,55 @@
 
           const entries = [];
           let anyClamped = false;
+          let done = 0;
+
+          if (includeCover) {
+            if (abortSignal?.aborted) throw new Error('キャンセルされました');
+            onProgress(done, totalCount, '表紙をJPG描画中...');
+            const cRes = await CanvasRenderer.renderCoverToJpegBytes(state, quality);
+            anyClamped = anyClamped || cRes.isClamped;
+            entries.push({
+              name: `CalenderFramer_${periodTag}_${state.mode}_00_cover.jpg`,
+              data: cRes.bytes
+            });
+            done++;
+            await yieldToMainThread();
+          }
+
           for (let i = 0; i < targets.length; i++) {
             if (abortSignal?.aborted) throw new Error('キャンセルされました');
-            onProgress(i, targets.length, `シート ${i + 1} / ${targets.length} をJPG描画中...`);
+            onProgress(done, totalCount, `シート ${i + 1} / ${targets.length} をJPG描画中...`);
             const res = await CanvasRenderer.renderSheetToJpegBytes(targets[i], state, quality);
             anyClamped = anyClamped || res.isClamped;
             const num = String(targets[i].sheetIndex + 1).padStart(2, '0');
             entries.push({
-              name: `CalenderFramer_${state.year}_${state.mode}_sheet${num}.jpg`,
+              name: `CalenderFramer_${periodTag}_${state.mode}_sheet${num}.jpg`,
               data: res.bytes
             });
+            done++;
             await yieldToMainThread();
           }
 
-          onProgress(targets.length, targets.length, 'ZIPアーカイブを作成中...');
+          onProgress(totalCount, totalCount, 'ZIPアーカイブを作成中...');
           const zipBytes = ZipBuilder.buildZip(entries);
           this.triggerDownload(
             new Blob([zipBytes], { type: 'application/zip' }),
-            `CalenderFramer_${state.year}_${state.mode}_JPG_all.zip`
+            `CalenderFramer_${periodTag}_${state.mode}_JPG_all.zip`
           );
-          return { count: targets.length, isClamped: anyClamped };
+          return { count: totalCount, isClamped: anyClamped };
         },
 
         async exportPdf(state, options, onProgress, abortSignal) {
-          const { scope, sheetIndex } = options;
-          const targets = scope === 'single' ? [state.sheets[sheetIndex]] : state.sheets;
-          const { canvas: cfg, layout, year, mode } = state;
+          const { scope, sheetIndex, isCover } = options;
+          const { canvas: cfg, layout, mode } = state;
+          const periodTag = this.getPeriodFileTag(state);
 
-          onProgress(0, targets.length, '内蔵ハイブリッドPDFエンジンを準備中...');
+          const exportCoverOnly = scope === 'single' && Boolean(isCover);
+          const targets = exportCoverOnly ? [] : (scope === 'single' ? [state.sheets[sheetIndex]] : state.sheets);
+          const includeCover = exportCoverOnly || (scope === 'all' && Boolean(state.cover?.enabled));
+          const totalCount = targets.length + (includeCover ? 1 : 0);
+
+          onProgress(0, totalCount, '内蔵ハイブリッドPDFエンジンを準備中...');
           await FontRuntime.ensureFontsReady();
           if (abortSignal?.aborted) throw new Error('キャンセルされました');
 
@@ -2825,10 +3350,19 @@
           const bgRgb = hexToRgb01(cfg.backgroundColor || '#FFFFFF');
           const lineRgb = { r: 0.55, g: 0.60, b: 0.68 };
           const pdfPages = [];
+          let done = 0;
+
+          if (includeCover) {
+            if (abortSignal?.aborted) throw new Error('キャンセルされました');
+            onProgress(done, totalCount, 'ハイブリッドPDF構築中: 表紙...');
+            pdfPages.push(await this.buildCoverPdfPage(state));
+            done++;
+            await yieldToMainThread();
+          }
 
           for (let i = 0; i < targets.length; i++) {
             if (abortSignal?.aborted) throw new Error('キャンセルされました');
-            onProgress(i, targets.length, `ハイブリッドPDF構築中: シート ${i + 1} / ${targets.length}...`);
+            onProgress(done, totalCount, `ハイブリッドPDF構築中: シート ${i + 1} / ${targets.length}...`);
 
             const sheet = targets[i];
             const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months, state.label);
@@ -2856,41 +3390,7 @@
               }
             }
 
-            let photoBorder = null;
-            if (ps.borderWidthMm > 0) {
-              const bRgb = hexToRgb01(ps.borderColor);
-              const bwMm = ps.borderWidthMm;
-              const half = bwMm / 2;
-              const bwPt = Units.mmToPt(bwMm);
-              if (ps.isFullBorder) {
-                photoBorder = {
-                  xPt: Units.mmToPt(pf.x + half),
-                  yPt: Units.toPdfRectY(pf.y + half, pf.h - bwMm, cfg.heightMm),
-                  wPt: Units.mmToPt(pf.w - bwMm),
-                  hPt: Units.mmToPt(pf.h - bwMm),
-                  rPt: Units.mmToPt(Math.max(0, ps.maxRadiusMm - half)),
-                  widthPt: bwPt,
-                  rgb: bRgb
-                };
-              } else {
-                if (ps.edges.bottom) {
-                  const yPt = Units.mmToPt(cfg.heightMm - (pf.y + pf.h - half));
-                  lines.push({ x1Pt: Units.mmToPt(pf.x), y1Pt: yPt, x2Pt: Units.mmToPt(pf.x + pf.w), y2Pt: yPt, widthPt: bwPt, rgb: bRgb });
-                }
-                if (ps.edges.top) {
-                  const yPt = Units.mmToPt(cfg.heightMm - (pf.y + half));
-                  lines.push({ x1Pt: Units.mmToPt(pf.x), y1Pt: yPt, x2Pt: Units.mmToPt(pf.x + pf.w), y2Pt: yPt, widthPt: bwPt, rgb: bRgb });
-                }
-                if (ps.edges.right) {
-                  const xPt = Units.mmToPt(pf.x + pf.w - half);
-                  lines.push({ x1Pt: xPt, y1Pt: Units.mmToPt(cfg.heightMm - pf.y), x2Pt: xPt, y2Pt: Units.mmToPt(cfg.heightMm - (pf.y + pf.h)), widthPt: bwPt, rgb: bRgb });
-                }
-                if (ps.edges.left) {
-                  const xPt = Units.mmToPt(pf.x + half);
-                  lines.push({ x1Pt: xPt, y1Pt: Units.mmToPt(cfg.heightMm - pf.y), x2Pt: xPt, y2Pt: Units.mmToPt(cfg.heightMm - (pf.y + pf.h)), widthPt: bwPt, rgb: bRgb });
-                }
-              }
-            }
+            const photoBorder = this.appendPhotoBorderForPdf(lines, pf, ps, cfg.heightMm);
 
             pdfPages.push({
               widthPt: pageWpt,
@@ -2917,17 +3417,22 @@
               calendar: calLayer,
               lines
             });
+            done++;
             await yieldToMainThread();
           }
 
-          onProgress(targets.length, targets.length, 'PDFバイナリを保存中...');
+          onProgress(totalCount, totalCount, 'PDFバイナリを保存中...');
           const pdfBytes = PurePdfBuilder.buildPdf(pdfPages);
-          const suffix = targets.length === 1 ? `sheet${String(targets[0].sheetIndex + 1).padStart(2, '0')}` : 'all';
+          const suffix = exportCoverOnly
+            ? 'cover'
+            : targets.length === 1
+              ? `sheet${String(targets[0].sheetIndex + 1).padStart(2, '0')}`
+              : (includeCover ? 'all_with_cover' : 'all');
           this.triggerDownload(
             new Blob([pdfBytes], { type: 'application/pdf' }),
-            `CalenderFramer_${year}_${mode}_${suffix}.pdf`
+            `CalenderFramer_${periodTag}_${mode}_${suffix}.pdf`
           );
-          return { engine: 'hybrid-layer', count: targets.length, pdfBytes };
+          return { engine: 'hybrid-layer', count: totalCount, pdfBytes };
         }
       };
 
@@ -2939,9 +3444,13 @@
          * 対象シート群の写真配置・実効DPIを横断検査する (v1.6)
          */
         analyzeSheets(state, scope = 'all') {
-          const targets = scope === 'single'
-            ? [state.sheets[state.selectedSheetIndex] || state.sheets[0]]
-            : state.sheets;
+          const isCoverSingle = scope === 'single' && Boolean(state.cover?.enabled && state.editingTarget === 'cover');
+          const includeCover = Boolean(state.cover?.enabled) && (scope === 'all' || isCoverSingle);
+          const targets = isCoverSingle
+            ? []
+            : (scope === 'single'
+                ? [state.sheets[state.selectedSheetIndex] || state.sheets[0]]
+                : state.sheets);
           const safe = Units.getSafeCanvasSize(state.canvas.widthMm, state.canvas.heightMm, state.canvas.dpi);
           const items = [];
           let okCount = 0;
@@ -2949,14 +3458,14 @@
           let dangerCount = 0;
           let emptyCount = 0;
 
-          for (const sheet of targets) {
-            const title = `#${sheet.sheetIndex + 1} ${LabelFormatter.getSheetShortTitle(sheet.months, state.label)}`;
-            const asset = sheet.photoId ? state.photoAssets.get(sheet.photoId) : null;
+          const pushResult = (isCover, sheetIndex, title, photoId, photoTransform, photoFrame) => {
+            const asset = photoId ? state.photoAssets.get(photoId) : null;
             if (!asset) {
               emptyCount++;
               warnCount++;
               items.push({
-                sheetIndex: sheet.sheetIndex,
+                isCover,
+                sheetIndex,
                 title,
                 code: 'no-photo',
                 level: 'warn',
@@ -2964,15 +3473,15 @@
                 detail: '白紙枠として出力されます',
                 effectiveDpi: null
               });
-              continue;
+              return;
             }
-            const geom = LayoutEngine.computeSheetLayout(state.canvas, state.layout, state.mode, sheet.months, state.label);
-            const place = PhotoTransformMath.computePlacement(geom.photoFrame, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+            const place = PhotoTransformMath.computePlacement(photoFrame, asset.naturalWidth, asset.naturalHeight, photoTransform);
             const st = PhotoTransformMath.getDpiStatus(place.effectiveDpi, state.canvas.dpi);
             if (st.level === 'danger') {
               dangerCount++;
               items.push({
-                sheetIndex: sheet.sheetIndex,
+                isCover,
+                sheetIndex,
                 title,
                 code: 'low-dpi-danger',
                 level: 'danger',
@@ -2983,7 +3492,8 @@
             } else if (st.level === 'warn') {
               warnCount++;
               items.push({
-                sheetIndex: sheet.sheetIndex,
+                isCover,
+                sheetIndex,
                 title,
                 code: 'low-dpi-warn',
                 level: 'warn',
@@ -2994,7 +3504,8 @@
             } else {
               okCount++;
               items.push({
-                sheetIndex: sheet.sheetIndex,
+                isCover,
+                sheetIndex,
                 title,
                 code: 'ok',
                 level: 'ok',
@@ -3003,10 +3514,28 @@
                 effectiveDpi: place.effectiveDpi
               });
             }
+          };
+
+          if (includeCover) {
+            const coverGeom = LayoutEngine.computeCoverLayout(
+              state.canvas,
+              state.layout,
+              state.cover,
+              state.label,
+              state.year,
+              state.startMonth || 1
+            );
+            pushResult(true, -1, '表紙', state.cover.photoId, state.cover.photoTransform, coverGeom.photoFrame);
+          }
+
+          for (const sheet of targets) {
+            const title = `#${sheet.sheetIndex + 1} ${LabelFormatter.getSheetShortTitle(sheet.months, state.label, state.year, state.startMonth || 1)}`;
+            const geom = LayoutEngine.computeSheetLayout(state.canvas, state.layout, state.mode, sheet.months, state.label);
+            pushResult(false, sheet.sheetIndex, title, sheet.photoId, sheet.photoTransform, geom.photoFrame);
           }
 
           return {
-            totalSheets: targets.length,
+            totalSheets: targets.length + (includeCover ? 1 : 0),
             okCount,
             warnCount,
             dangerCount,
@@ -3045,8 +3574,14 @@
           byMode[state.mode] = syncedMode;
           return {
             year: state.year,
+            startMonth: state.startMonth || 1,
             mode: state.mode,
+            editingTarget: state.editingTarget || 'sheet',
             selectedSheetIndex: state.selectedSheetIndex,
+            cover: state.cover ? {
+              ...state.cover,
+              photoTransform: { ...state.cover.photoTransform }
+            } : null,
             canvas: { ...state.canvas },
             label: {
               ...state.label,
@@ -3119,6 +3654,7 @@
           const addFromSnap = (s) => {
             if (!s) return;
             for (const id of s.photoOrder || []) ids.add(id);
+            if (s.cover && s.cover.photoId) ids.add(s.cover.photoId);
             const bm = s.assignmentsByMode || {};
             for (const k of Object.keys(bm)) {
               const arr = bm[k];
@@ -3158,11 +3694,27 @@
           photoTransform: PhotoTransformMath.defaultTransform()
         }));
 
+      const createDefaultCover = () => ({
+        enabled: false,
+        showYear: true,
+        yearText: '',
+        title: 'MY PHOTO CALENDAR',
+        subtitle: '',
+        layoutStyle: 'photo-top',
+        textColor: '#1E293B',
+        accentColor: '#38BDF8',
+        photoId: null,
+        photoTransform: PhotoTransformMath.defaultTransform()
+      });
+
       const createInitialState = () => ({
         year: 2027,
+        startMonth: 1,
         mode: '1m',
+        editingTarget: 'sheet',
         selectedSheetIndex: 0,
         activeTab: 'canvas',
+        cover: createDefaultCover(),
         view: {
           showPrintGuides: false,
           safeMarginMm: 3
@@ -3214,10 +3766,10 @@
           '2m': null,
           '3m': null
         },
-        sheets: buildSheetsForMode('1m', createEmptyAssignments(12))
+        sheets: buildSheetsForMode('1m', createEmptyAssignments(12), 1)
       });
 
-      function buildSheetsForMode(mode, assignments) {
+      function buildSheetsForMode(mode, assignments, startMonth = 1) {
         const count = MODE_SPECS[mode].sheetCount;
         const list = [];
         for (let i = 0; i < count; i++) {
@@ -3225,7 +3777,7 @@
           list.push({
             id: `${mode}-${i}`,
             sheetIndex: i,
-            months: CalendarGenerator.getMonthsForSheet(mode, i),
+            months: CalendarGenerator.getMonthsForSheet(mode, i, startMonth),
             photoId: item.photoId,
             photoTransform: { ...item.photoTransform }
           });
@@ -3252,7 +3804,12 @@
         restoreSnapshot(snap) {
           if (!snap) return;
           this.state.year = snap.year;
+          this.state.startMonth = Math.min(12, Math.max(1, Number(snap.startMonth) || 1));
           this.state.mode = snap.mode;
+          this.state.cover = snap.cover
+            ? { ...snap.cover, photoTransform: { ...snap.cover.photoTransform } }
+            : createDefaultCover();
+          this.state.editingTarget = (this.state.cover.enabled && snap.editingTarget === 'cover') ? 'cover' : 'sheet';
           this.state.canvas = { ...snap.canvas };
           this.state.label = {
             ...snap.label,
@@ -3267,22 +3824,19 @@
             '3m': cloneAssignments(snap.assignmentsByMode['3m'])
           };
           const activeAssignments = this.state.assignmentsByMode[snap.mode] || createEmptyAssignments(MODE_SPECS[snap.mode].sheetCount);
-          this.state.sheets = buildSheetsForMode(snap.mode, activeAssignments);
+          this.state.sheets = buildSheetsForMode(snap.mode, activeAssignments, this.state.startMonth);
           this.state.selectedSheetIndex = PhotoTransformMath.clamp(snap.selectedSheetIndex, 0, Math.max(0, this.state.sheets.length - 1));
 
           // ソフト削除済みアセットを必要に応じて復帰
-          for (const id of this.state.photoOrder) {
-            if (!this.state.photoAssets.has(id) && this._assetArchive.has(id)) {
+          const tryRestoreAsset = (id) => {
+            if (id && !this.state.photoAssets.has(id) && this._assetArchive.has(id)) {
               this.state.photoAssets.set(id, this._assetArchive.get(id));
               this._assetArchive.delete(id);
             }
-          }
-          for (const s of this.state.sheets) {
-            if (s.photoId && !this.state.photoAssets.has(s.photoId) && this._assetArchive.has(s.photoId)) {
-              this.state.photoAssets.set(s.photoId, this._assetArchive.get(s.photoId));
-              this._assetArchive.delete(s.photoId);
-            }
-          }
+          };
+          for (const id of this.state.photoOrder) tryRestoreAsset(id);
+          tryRestoreAsset(this.state.cover.photoId);
+          for (const s of this.state.sheets) tryRestoreAsset(s.photoId);
         },
         gcRetiredAssets() {
           if (this._assetArchive.size === 0) return;
@@ -3333,20 +3887,61 @@
             photoTransform: { ...s.photoTransform }
           }));
         },
+        isEditingCover() {
+          return Boolean(this.state.cover?.enabled && this.state.editingTarget === 'cover');
+        },
+        getActivePhotoHolder() {
+          return this.isEditingCover()
+            ? this.state.cover
+            : (this.state.sheets[this.state.selectedSheetIndex] || this.state.sheets[0]);
+        },
+        selectCover() {
+          if (!this.state.cover?.enabled) return;
+          this.state.editingTarget = 'cover';
+          this.notify('all');
+        },
+        updateCover(patch, notifyMode = 'all', skipHistory = false) {
+          if (!skipHistory && notifyMode === 'all') {
+            this.recordUndoPoint();
+          }
+          Object.assign(this.state.cover, patch);
+          if (patch.enabled === false && this.state.editingTarget === 'cover') {
+            this.state.editingTarget = 'sheet';
+          }
+          this.notify(notifyMode);
+        },
+        assignPhotoToCover(photoId) {
+          if (this.state.cover.photoId === photoId) return;
+          this.recordUndoPoint();
+          this.state.cover.photoId = photoId;
+          this.state.cover.photoTransform = PhotoTransformMath.defaultTransform();
+          this.notify('all');
+        },
+        setStartMonth(month1Based) {
+          const next = Math.min(12, Math.max(1, Math.round(Number(month1Based) || 1)));
+          if (this.state.startMonth === next) return;
+          this.recordUndoPoint();
+          this.syncCurrentAssignments();
+          this.state.startMonth = next;
+          const activeAssignments = this.state.assignmentsByMode[this.state.mode] || createEmptyAssignments(MODE_SPECS[this.state.mode].sheetCount);
+          this.state.sheets = buildSheetsForMode(this.state.mode, activeAssignments, next);
+          this.notify('all');
+        },
         setYear(year) {
           if (this.state.year === year) return;
           this.recordUndoPoint();
           this.state.year = year;
           this.notify('all');
         },
-        /** 方式切替：既存写真割り当てを保全し、表示中の月を含むシートへ追従 (A-4, V1-BUG-07, BUG-11) */
+        /** 方式切替：既存写真割り当てを保全し、表示中の月を含むシートへ追従 (A-4, V1-BUG-07, BUG-11, v1.7表紙非干渉) */
         setMode(nextMode) {
           if (this.state.mode === nextMode) return;
           this.recordUndoPoint();
           this.syncCurrentAssignments();
 
+          const wasCover = this.isEditingCover();
           const currentSheet = this.state.sheets[this.state.selectedSheetIndex] || this.state.sheets[0];
-          const anchorMonth = currentSheet ? currentSheet.months[0] : 1;
+          const anchorMonth = currentSheet ? currentSheet.months[0] : (this.state.startMonth || 1);
 
           const prevAssignments = this.state.assignmentsByMode[this.state.mode];
           let nextAssignments = this.state.assignmentsByMode[nextMode];
@@ -3368,15 +3963,17 @@
           }
 
           this.state.mode = nextMode;
-          this.state.sheets = buildSheetsForMode(nextMode, nextAssignments);
+          this.state.sheets = buildSheetsForMode(nextMode, nextAssignments, this.state.startMonth || 1);
 
-          // BUG-11: anchorMonthを含む新シートを追従選択
+          // BUG-11: anchorMonthを含む新シートを追従選択 (表紙編集中の場合は表紙選択を維持)
           const foundIdx = this.state.sheets.findIndex((s) => s.months.includes(anchorMonth));
           this.state.selectedSheetIndex = foundIdx >= 0 ? foundIdx : 0;
+          this.state.editingTarget = wasCover ? 'cover' : 'sheet';
           this.notify('all');
         },
         selectSheet(index) {
           if (index >= 0 && index < this.state.sheets.length) {
+            this.state.editingTarget = 'sheet';
             this.state.selectedSheetIndex = index;
             this.notify('all');
           }
@@ -3471,11 +4068,20 @@
           }
           if (autoAssignEmpty && assets.length > 0) {
             let assetCursor = 0;
-            // 選択シートが空ならまずそこへ割り当て、続けて他の空きシートへ割り当てる
-            const sel = this.state.sheets[this.state.selectedSheetIndex];
-            if (sel && !sel.photoId) {
-              sel.photoId = assets[assetCursor++].id;
-              sel.photoTransform = PhotoTransformMath.defaultTransform();
+            // 表紙編集中かつ空きならまず表紙へ、そうでなければ選択シート→空きシートの順に割り当てる
+            if (this.isEditingCover() && !this.state.cover.photoId) {
+              this.state.cover.photoId = assets[assetCursor++].id;
+              this.state.cover.photoTransform = PhotoTransformMath.defaultTransform();
+            } else {
+              const sel = this.state.sheets[this.state.selectedSheetIndex];
+              if (sel && !sel.photoId) {
+                sel.photoId = assets[assetCursor++].id;
+                sel.photoTransform = PhotoTransformMath.defaultTransform();
+              }
+            }
+            if (this.state.cover?.enabled && !this.state.cover.photoId && assetCursor < assets.length) {
+              this.state.cover.photoId = assets[assetCursor++].id;
+              this.state.cover.photoTransform = PhotoTransformMath.defaultTransform();
             }
             for (const s of this.state.sheets) {
               if (assetCursor >= assets.length) break;
@@ -3520,20 +4126,30 @@
         autoAssignAllFromPool() {
           if (this.state.photoOrder.length === 0) return 0;
           const usedIds = new Set(this.state.sheets.map((sh) => sh.photoId).filter(Boolean));
+          if (this.state.cover?.enabled && this.state.cover.photoId) {
+            usedIds.add(this.state.cover.photoId);
+          }
           const candidates = [];
+          if (this.state.cover?.enabled && !this.state.cover.photoId) {
+            const unusedCover = this.state.photoOrder.find((id) => !usedIds.has(id));
+            if (unusedCover) {
+              usedIds.add(unusedCover);
+              candidates.push({ target: this.state.cover, photoId: unusedCover });
+            }
+          }
           for (const s of this.state.sheets) {
             if (s.photoId) continue;
             // V1-BUG-08: まだ使われていない写真だけを割り当て、尽きたら重複配置せず終了
             const unused = this.state.photoOrder.find((id) => !usedIds.has(id));
             if (!unused) break;
             usedIds.add(unused);
-            candidates.push({ sheet: s, photoId: unused });
+            candidates.push({ target: s, photoId: unused });
           }
           if (candidates.length === 0) return 0;
           this.recordUndoPoint();
           for (const item of candidates) {
-            item.sheet.photoId = item.photoId;
-            item.sheet.photoTransform = PhotoTransformMath.defaultTransform();
+            item.target.photoId = item.photoId;
+            item.target.photoTransform = PhotoTransformMath.defaultTransform();
           }
           this.syncCurrentAssignments();
           this.notify('all');
@@ -3541,6 +4157,9 @@
         },
         applyFitModeToAllSheets(fitMode) {
           this.recordUndoPoint();
+          if (this.state.cover) {
+            this.state.cover.photoTransform = { ...this.state.cover.photoTransform, fitMode, offsetX: 0, offsetY: 0 };
+          }
           for (const s of this.state.sheets) {
             s.photoTransform = { ...s.photoTransform, fitMode, offsetX: 0, offsetY: 0 };
           }
@@ -3558,6 +4177,10 @@
             this.state.photoAssets.delete(photoId);
           }
           this.state.photoOrder = this.state.photoOrder.filter((id) => id !== photoId);
+          if (this.state.cover?.photoId === photoId) {
+            this.state.cover.photoId = null;
+            this.state.cover.photoTransform = PhotoTransformMath.defaultTransform();
+          }
           for (const s of this.state.sheets) {
             if (s.photoId === photoId) {
               s.photoId = null;
@@ -3578,22 +4201,22 @@
           this.notify('all');
         },
         updateSelectedPhotoTransform(patch, notifyMode = 'all', skipHistory = false) {
-          const s = this.state.sheets[this.state.selectedSheetIndex];
-          if (!s) return;
+          const holder = this.getActivePhotoHolder();
+          if (!holder) return;
           if (!skipHistory && notifyMode === 'all') {
             this.recordUndoPoint();
           }
-          Object.assign(s.photoTransform, patch);
-          this.syncCurrentAssignments();
+          Object.assign(holder.photoTransform, patch);
+          if (!this.isEditingCover()) this.syncCurrentAssignments();
           this.notify(notifyMode);
         },
         resetSelectedPhotoTransform() {
-          const s = this.state.sheets[this.state.selectedSheetIndex];
-          if (!s) return;
+          const holder = this.getActivePhotoHolder();
+          if (!holder) return;
           this.recordUndoPoint();
-          const prevFit = s.photoTransform.fitMode;
-          s.photoTransform = { fitMode: prevFit, zoom: 1.0, offsetX: 0, offsetY: 0 };
-          this.syncCurrentAssignments();
+          const prevFit = holder.photoTransform.fitMode;
+          holder.photoTransform = { fitMode: prevFit, zoom: 1.0, offsetX: 0, offsetY: 0 };
+          if (!this.isEditingCover()) this.syncCurrentAssignments();
           this.notify('all');
         }
       };
@@ -3609,7 +4232,8 @@
         renderStage(state) {
           const host = document.getElementById('stageHost');
           const paper = document.getElementById('paperSheet');
-          const { canvas: cfg, layout, label, mode, year, selectedSheetIndex, photoAssets } = state;
+          const { canvas: cfg, layout, label, mode, year, startMonth, selectedSheetIndex, photoAssets } = state;
+          const isCover = Store.isEditingCover();
           const sheet = state.sheets[selectedSheetIndex] || state.sheets[0];
 
           const hostRect = host.getBoundingClientRect();
@@ -3625,10 +4249,16 @@
           paper.style.height = `${paperH}px`;
           paper.style.backgroundColor = cfg.backgroundColor || '#FFFFFF';
 
-          const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months, label);
-          const pf = geom.photoFrame;
-          const ps = geom.photoStyle;
-          const asset = sheet.photoId ? photoAssets.get(sheet.photoId) : null;
+          const coverGeom = isCover
+            ? LayoutEngine.computeCoverLayout(cfg, layout, state.cover, label, year, startMonth || 1)
+            : null;
+          const geom = isCover
+            ? null
+            : LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months, label);
+          const holder = isCover ? state.cover : sheet;
+          const pf = isCover ? coverGeom.photoFrame : geom.photoFrame;
+          const ps = isCover ? coverGeom.photoStyle : geom.photoStyle;
+          const asset = holder.photoId ? photoAssets.get(holder.photoId) : null;
 
           // 写真フレーム構築
           paper.innerHTML = '';
@@ -3641,7 +4271,7 @@
           frameDiv.style.borderRadius = `${ps.radii.tl * scale}px ${ps.radii.tr * scale}px ${ps.radii.br * scale}px ${ps.radii.bl * scale}px`;
 
           if (asset) {
-            const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+            const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, holder.photoTransform);
             const img = document.createElement('img');
             img.src = asset.previewUrl;
             img.alt = asset.name;
@@ -3652,12 +4282,23 @@
             img.style.height = `${place.drawnH * scale}px`;
             frameDiv.appendChild(img);
             this.attachPhotoInteractions(frameDiv, pf, asset);
+          } else if (isCover && coverGeom.style === 'full-bleed-overlay') {
+            const empty = document.createElement('div');
+            empty.className = 'photo-empty-placeholder';
+            empty.style.background = '#334155';
+            empty.style.color = '#cbd5e1';
+            empty.style.border = 'none';
+            empty.innerHTML = '<strong>表紙写真をドロップ</strong><span>全面オーバーレイ背景として配置されます</span>';
+            empty.addEventListener('click', () => document.getElementById('photoFileInput').click());
+            frameDiv.appendChild(empty);
           } else {
             const empty = document.createElement('div');
             empty.className = 'photo-empty-placeholder';
             empty.style.borderRadius = frameDiv.style.borderRadius;
             if (ps.borderWidthMm > 0) empty.style.border = 'none';
-            empty.innerHTML = '<strong>ここに写真をドロップ</strong><span>またはクリックして写真を追加 / 左プールから選択</span>';
+            empty.innerHTML = isCover
+              ? '<strong>表紙写真をドロップ</strong><span>またはクリックして写真を追加 / 左プールから選択</span>'
+              : '<strong>ここに写真をドロップ</strong><span>またはクリックして写真を追加 / 左プールから選択</span>';
             empty.addEventListener('click', () => document.getElementById('photoFileInput').click());
             frameDiv.appendChild(empty);
           }
@@ -3704,73 +4345,139 @@
             }
           }
 
-          for (const blk of geom.blocks) {
-            const m = LayoutEngine.computeBlockRenderModel(blk, state);
-            const titleSize = LabelFormatter.fitFontSizeToWidth(m.header.text, m.header.maxWidthMm, m.header.baseFontSizeMm);
-            const titleEl = document.createElementNS(SVG_NS, 'text');
-            titleEl.setAttribute('x', String(m.header.xMm));
-            titleEl.setAttribute('y', String(m.header.yMm));
-            titleEl.setAttribute('text-anchor', m.headerAnchor);
-            titleEl.setAttribute('dominant-baseline', 'central');
-            titleEl.setAttribute('font-family', m.fontStack);
-            titleEl.setAttribute('font-weight', '700');
-            titleEl.setAttribute('font-size', String(titleSize));
-            titleEl.setAttribute('fill', m.header.color);
-            titleEl.textContent = m.header.text;
-            svg.appendChild(titleEl);
-
-            if (m.separator) {
-              const line = document.createElementNS(SVG_NS, 'line');
-              line.setAttribute('x1', String(m.separator.x1Mm));
-              line.setAttribute('y1', String(m.separator.yMm));
-              line.setAttribute('x2', String(m.separator.x2Mm));
-              line.setAttribute('y2', String(m.separator.yMm));
-              line.setAttribute('stroke', 'rgba(100,116,139,0.35)');
-              line.setAttribute('stroke-width', '0.25');
-              svg.appendChild(line);
+          if (isCover) {
+            // 表紙オーバーレイ帯・年号・アクセント線・タイトル・サブタイトル描画 (v1.7)
+            if (coverGeom.overlayBand) {
+              const ob = coverGeom.overlayBand;
+              const bandRect = document.createElementNS(SVG_NS, 'rect');
+              bandRect.setAttribute('x', String(ob.x));
+              bandRect.setAttribute('y', String(ob.y));
+              bandRect.setAttribute('width', String(ob.w));
+              bandRect.setAttribute('height', String(ob.h));
+              bandRect.setAttribute('fill', ob.fill);
+              svg.appendChild(bandRect);
             }
-
-            for (const wd of m.weekdays) {
-              const wSize = LabelFormatter.fitFontSizeToWidth(wd.text, wd.maxWidthMm, wd.baseFontSizeMm);
-              const wEl = document.createElementNS(SVG_NS, 'text');
-              wEl.setAttribute('x', String(wd.xMm));
-              wEl.setAttribute('y', String(wd.yMm));
-              wEl.setAttribute('text-anchor', m.dayAnchor);
-              wEl.setAttribute('dominant-baseline', 'central');
-              wEl.setAttribute('font-family', m.fontStack);
-              wEl.setAttribute('font-weight', '700');
-              wEl.setAttribute('font-size', String(wSize));
-              wEl.setAttribute('fill', wd.color);
-              wEl.textContent = wd.text;
-              svg.appendChild(wEl);
+            if (coverGeom.year) {
+              const ySize = LabelFormatter.fitFontSizeToWidth(coverGeom.year.text, coverGeom.maxTextWMm, coverGeom.year.baseFontSizeMm);
+              const yEl = document.createElementNS(SVG_NS, 'text');
+              yEl.setAttribute('x', String(coverGeom.year.xMm));
+              yEl.setAttribute('y', String(coverGeom.year.yMm));
+              yEl.setAttribute('text-anchor', 'middle');
+              yEl.setAttribute('dominant-baseline', 'central');
+              yEl.setAttribute('font-family', coverGeom.fontStack);
+              yEl.setAttribute('font-weight', '800');
+              yEl.setAttribute('font-size', String(ySize));
+              yEl.setAttribute('fill', coverGeom.textColor);
+              yEl.textContent = coverGeom.year.text;
+              svg.appendChild(yEl);
             }
+            if (coverGeom.accentLine) {
+              const al = coverGeom.accentLine;
+              const aRect = document.createElementNS(SVG_NS, 'rect');
+              aRect.setAttribute('x', String(al.x1Mm));
+              aRect.setAttribute('y', String(al.yMm - al.heightMm / 2));
+              aRect.setAttribute('width', String(al.x2Mm - al.x1Mm));
+              aRect.setAttribute('height', String(al.heightMm));
+              aRect.setAttribute('fill', coverGeom.accentColor);
+              svg.appendChild(aRect);
+            }
+            if (coverGeom.title) {
+              const tSize = LabelFormatter.fitFontSizeToWidth(coverGeom.title.text, coverGeom.maxTextWMm, coverGeom.title.baseFontSizeMm);
+              const tEl = document.createElementNS(SVG_NS, 'text');
+              tEl.setAttribute('x', String(coverGeom.title.xMm));
+              tEl.setAttribute('y', String(coverGeom.title.yMm));
+              tEl.setAttribute('text-anchor', 'middle');
+              tEl.setAttribute('dominant-baseline', 'central');
+              tEl.setAttribute('font-family', coverGeom.fontStack);
+              tEl.setAttribute('font-weight', '700');
+              tEl.setAttribute('font-size', String(tSize));
+              tEl.setAttribute('fill', coverGeom.textColor);
+              tEl.textContent = coverGeom.title.text;
+              svg.appendChild(tEl);
+            }
+            if (coverGeom.subtitle) {
+              const sSize = LabelFormatter.fitFontSizeToWidth(coverGeom.subtitle.text, coverGeom.maxTextWMm, coverGeom.subtitle.baseFontSizeMm);
+              const sEl = document.createElementNS(SVG_NS, 'text');
+              sEl.setAttribute('x', String(coverGeom.subtitle.xMm));
+              sEl.setAttribute('y', String(coverGeom.subtitle.yMm));
+              sEl.setAttribute('text-anchor', 'middle');
+              sEl.setAttribute('dominant-baseline', 'central');
+              sEl.setAttribute('font-family', coverGeom.fontStack);
+              sEl.setAttribute('font-weight', '500');
+              sEl.setAttribute('font-size', String(sSize));
+              sEl.setAttribute('fill', coverGeom.subtitleColor);
+              sEl.textContent = coverGeom.subtitle.text;
+              svg.appendChild(sEl);
+            }
+          } else {
+            for (const blk of geom.blocks) {
+              const m = LayoutEngine.computeBlockRenderModel(blk, state);
+              const titleSize = LabelFormatter.fitFontSizeToWidth(m.header.text, m.header.maxWidthMm, m.header.baseFontSizeMm);
+              const titleEl = document.createElementNS(SVG_NS, 'text');
+              titleEl.setAttribute('x', String(m.header.xMm));
+              titleEl.setAttribute('y', String(m.header.yMm));
+              titleEl.setAttribute('text-anchor', m.headerAnchor);
+              titleEl.setAttribute('dominant-baseline', 'central');
+              titleEl.setAttribute('font-family', m.fontStack);
+              titleEl.setAttribute('font-weight', '700');
+              titleEl.setAttribute('font-size', String(titleSize));
+              titleEl.setAttribute('fill', m.header.color);
+              titleEl.textContent = m.header.text;
+              svg.appendChild(titleEl);
 
-            for (const day of m.days) {
-              const dEl = document.createElementNS(SVG_NS, 'text');
-              dEl.setAttribute('x', String(day.xMm));
-              dEl.setAttribute('y', String(day.yMm));
-              dEl.setAttribute('text-anchor', m.dayAnchor);
-              dEl.setAttribute('dominant-baseline', 'central');
-              dEl.setAttribute('font-family', m.fontStack);
-              dEl.setAttribute('font-weight', '500');
-              dEl.setAttribute('font-size', String(day.fontSizeMm));
-              dEl.setAttribute('fill', day.color);
-              dEl.textContent = day.text;
-              svg.appendChild(dEl);
+              if (m.separator) {
+                const line = document.createElementNS(SVG_NS, 'line');
+                line.setAttribute('x1', String(m.separator.x1Mm));
+                line.setAttribute('y1', String(m.separator.yMm));
+                line.setAttribute('x2', String(m.separator.x2Mm));
+                line.setAttribute('y2', String(m.separator.yMm));
+                line.setAttribute('stroke', 'rgba(100,116,139,0.35)');
+                line.setAttribute('stroke-width', '0.25');
+                svg.appendChild(line);
+              }
 
-              if (day.showHolidayName) {
-                const hSize = LabelFormatter.fitFontSizeToWidth(day.holidayName, day.holidayMaxWidthMm, day.holidayBaseFontSizeMm, 1.0);
-                const hEl = document.createElementNS(SVG_NS, 'text');
-                hEl.setAttribute('x', String(day.xMm));
-                hEl.setAttribute('y', String(day.holidayYMm));
-                hEl.setAttribute('text-anchor', m.dayAnchor);
-                hEl.setAttribute('dominant-baseline', 'central');
-                hEl.setAttribute('font-family', m.fontStack);
-                hEl.setAttribute('font-weight', '600');
-                hEl.setAttribute('font-size', String(hSize));
-                hEl.setAttribute('fill', day.color);
-                hEl.textContent = day.holidayName;
-                svg.appendChild(hEl);
+              for (const wd of m.weekdays) {
+                const wSize = LabelFormatter.fitFontSizeToWidth(wd.text, wd.maxWidthMm, wd.baseFontSizeMm);
+                const wEl = document.createElementNS(SVG_NS, 'text');
+                wEl.setAttribute('x', String(wd.xMm));
+                wEl.setAttribute('y', String(wd.yMm));
+                wEl.setAttribute('text-anchor', m.dayAnchor);
+                wEl.setAttribute('dominant-baseline', 'central');
+                wEl.setAttribute('font-family', m.fontStack);
+                wEl.setAttribute('font-weight', '700');
+                wEl.setAttribute('font-size', String(wSize));
+                wEl.setAttribute('fill', wd.color);
+                wEl.textContent = wd.text;
+                svg.appendChild(wEl);
+              }
+
+              for (const day of m.days) {
+                const dEl = document.createElementNS(SVG_NS, 'text');
+                dEl.setAttribute('x', String(day.xMm));
+                dEl.setAttribute('y', String(day.yMm));
+                dEl.setAttribute('text-anchor', m.dayAnchor);
+                dEl.setAttribute('dominant-baseline', 'central');
+                dEl.setAttribute('font-family', m.fontStack);
+                dEl.setAttribute('font-weight', '500');
+                dEl.setAttribute('font-size', String(day.fontSizeMm));
+                dEl.setAttribute('fill', day.color);
+                dEl.textContent = day.text;
+                svg.appendChild(dEl);
+
+                if (day.showHolidayName) {
+                  const hSize = LabelFormatter.fitFontSizeToWidth(day.holidayName, day.holidayMaxWidthMm, day.holidayBaseFontSizeMm, 1.0);
+                  const hEl = document.createElementNS(SVG_NS, 'text');
+                  hEl.setAttribute('x', String(day.xMm));
+                  hEl.setAttribute('y', String(day.holidayYMm));
+                  hEl.setAttribute('text-anchor', m.dayAnchor);
+                  hEl.setAttribute('dominant-baseline', 'central');
+                  hEl.setAttribute('font-family', m.fontStack);
+                  hEl.setAttribute('font-weight', '600');
+                  hEl.setAttribute('font-size', String(hSize));
+                  hEl.setAttribute('fill', day.color);
+                  hEl.textContent = day.holidayName;
+                  svg.appendChild(hEl);
+                }
               }
             }
           }
@@ -3841,24 +4548,27 @@
 
           paper.appendChild(svg);
 
-          this.updateStageBadges(state, sheet, geom.photoFrame, asset);
+          this.updateStageBadges(state, sheet, pf, asset);
         },
 
         /** V1-BUG-01: ドラッグ/スライダー操作中にDOM破棄せず写真位置・DPI・右数値のみインプレース更新 */
         updatePhotoTransformInPlace(state) {
           const paper = document.getElementById('paperSheet');
           const img = paper?.querySelector('.photo-frame-box img');
-          const { canvas: cfg, layout, mode, selectedSheetIndex, photoAssets } = state;
+          const { canvas: cfg, layout, mode, label, year, startMonth, selectedSheetIndex, photoAssets } = state;
+          const isCover = Store.isEditingCover();
           const sheet = state.sheets[selectedSheetIndex] || state.sheets[0];
-          const asset = sheet.photoId ? photoAssets.get(sheet.photoId) : null;
+          const holder = isCover ? state.cover : sheet;
+          const asset = holder.photoId ? photoAssets.get(holder.photoId) : null;
           if (!img || !asset) {
             this.renderStage(state);
             return;
           }
           const scale = this.currentScalePxPerMm;
-          const geom = LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months);
-          const pf = geom.photoFrame;
-          const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+          const pf = isCover
+            ? LayoutEngine.computeCoverLayout(cfg, layout, state.cover, label, year, startMonth || 1).photoFrame
+            : LayoutEngine.computeSheetLayout(cfg, layout, mode, sheet.months).photoFrame;
+          const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, holder.photoTransform);
 
           img.style.left = `${(place.drawX - pf.x) * scale}px`;
           img.style.top = `${(place.drawY - pf.y) * scale}px`;
@@ -3871,33 +4581,46 @@
           const zVal = document.getElementById('valPhotoZoom');
           const zInp = document.getElementById('inpPhotoZoom');
           if (zVal && zInp) {
-            zVal.textContent = `${Math.round(sheet.photoTransform.zoom * 100)}%`;
-            if (document.activeElement !== zInp) zInp.value = String(sheet.photoTransform.zoom);
+            zVal.textContent = `${Math.round(holder.photoTransform.zoom * 100)}%`;
+            if (document.activeElement !== zInp) zInp.value = String(holder.photoTransform.zoom);
           }
           const oxVal = document.getElementById('valPhotoOx');
           const oxInp = document.getElementById('inpPhotoOx');
           if (oxVal && oxInp) {
-            oxVal.textContent = `${Math.round(sheet.photoTransform.offsetX * 100)}%`;
+            oxVal.textContent = `${Math.round(holder.photoTransform.offsetX * 100)}%`;
             oxInp.disabled = place.overflowX <= 1e-6;
-            if (document.activeElement !== oxInp) oxInp.value = String(sheet.photoTransform.offsetX);
+            if (document.activeElement !== oxInp) oxInp.value = String(holder.photoTransform.offsetX);
           }
           const oyVal = document.getElementById('valPhotoOy');
           const oyInp = document.getElementById('inpPhotoOy');
           if (oyVal && oyInp) {
-            oyVal.textContent = `${Math.round(sheet.photoTransform.offsetY * 100)}%`;
+            oyVal.textContent = `${Math.round(holder.photoTransform.offsetY * 100)}%`;
             oyInp.disabled = place.overflowY <= 1e-6;
-            if (document.activeElement !== oyInp) oyInp.value = String(sheet.photoTransform.offsetY);
+            if (document.activeElement !== oyInp) oyInp.value = String(holder.photoTransform.offsetY);
           }
         },
 
         updateStageBadges(state, sheet, photoFrame, asset) {
-          const { canvas: cfg, label } = state;
-          document.getElementById('stageSheetTitle').textContent = `シート ${sheet.sheetIndex + 1} / ${state.sheets.length}`;
-          document.getElementById('stageMonthsBadge').textContent = LabelFormatter.getSheetShortTitle(sheet.months, label);
+          const { canvas: cfg, label, year, startMonth } = state;
+          const isCover = Store.isEditingCover();
+          const hasCover = Boolean(state.cover?.enabled);
+          const holder = isCover ? state.cover : sheet;
+          const totalPages = state.sheets.length + (hasCover ? 1 : 0);
+
+          if (isCover) {
+            document.getElementById('stageSheetTitle').textContent = `表紙 (1 / ${totalPages})`;
+            document.getElementById('stageMonthsBadge').textContent = CalendarGenerator.getPeriodLabel(year, startMonth || 1);
+          } else {
+            const pageNum = sheet.sheetIndex + 1 + (hasCover ? 1 : 0);
+            document.getElementById('stageSheetTitle').textContent = hasCover
+              ? `シート ${sheet.sheetIndex + 1} (${pageNum} / ${totalPages})`
+              : `シート ${sheet.sheetIndex + 1} / ${state.sheets.length}`;
+            document.getElementById('stageMonthsBadge').textContent = LabelFormatter.getSheetShortTitle(sheet.months, label, year, startMonth || 1);
+          }
           const prevBtn = document.getElementById('btnPrevSheet');
           const nextBtn = document.getElementById('btnNextSheet');
-          if (prevBtn) prevBtn.disabled = sheet.sheetIndex <= 0;
-          if (nextBtn) nextBtn.disabled = sheet.sheetIndex >= state.sheets.length - 1;
+          if (prevBtn) prevBtn.disabled = isCover ? true : (!hasCover && sheet.sheetIndex <= 0);
+          if (nextBtn) nextBtn.disabled = isCover ? false : (sheet.sheetIndex >= state.sheets.length - 1);
 
           const dpiBadge = document.getElementById('stageDpiBadge');
           const resetBtn = document.getElementById('btnStageResetPhoto');
@@ -3906,7 +4629,7 @@
             dpiBadge.textContent = '写真未設定';
             resetBtn.disabled = true;
           } else {
-            const place = PhotoTransformMath.computePlacement(photoFrame, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+            const place = PhotoTransformMath.computePlacement(photoFrame, asset.naturalWidth, asset.naturalHeight, holder.photoTransform);
             const st = PhotoTransformMath.getDpiStatus(place.effectiveDpi, cfg.dpi);
             dpiBadge.className = `badge badge-${st.level}`;
             dpiBadge.textContent = `実効解像度 ${st.label}`;
@@ -3932,8 +4655,8 @@
 
           const onPointerMove = (e) => {
             if (!dragging) return;
-            const sheet = Store.state.sheets[Store.state.selectedSheetIndex];
-            const place = PhotoTransformMath.computePlacement(photoFrame, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+            const holder = Store.getActivePhotoHolder();
+            const place = PhotoTransformMath.computePlacement(photoFrame, asset.naturalWidth, asset.naturalHeight, holder.photoTransform);
             const dxMm = (e.clientX - startX) / this.currentScalePxPerMm;
             const dyMm = (e.clientY - startY) / this.currentScalePxPerMm;
             const next = PhotoTransformMath.deltaMmToNormalizedOffset(
@@ -3968,9 +4691,9 @@
             dragging = true;
             startX = e.clientX;
             startY = e.clientY;
-            const sheet = Store.state.sheets[Store.state.selectedSheetIndex];
-            startOffsetX = sheet.photoTransform.offsetX;
-            startOffsetY = sheet.photoTransform.offsetY;
+            const holder = Store.getActivePhotoHolder();
+            startOffsetX = holder.photoTransform.offsetX;
+            startOffsetY = holder.photoTransform.offsetY;
             frameDiv.classList.add('panning');
             window.addEventListener('pointermove', onPointerMove);
             window.addEventListener('pointerup', endDrag);
@@ -3980,9 +4703,9 @@
           frameDiv.addEventListener('wheel', (e) => {
             e.preventDefault();
             HistoryManager.scheduleWheelCommit(Store.state, () => UIController.renderToolbar(Store.state));
-            const sheet = Store.state.sheets[Store.state.selectedSheetIndex];
+            const holder = Store.getActivePhotoHolder();
             const step = e.deltaY < 0 ? 0.08 : -0.08;
-            const nextZoom = PhotoTransformMath.clamp(Number((sheet.photoTransform.zoom + step).toFixed(2)), 1.0, 3.0);
+            const nextZoom = PhotoTransformMath.clamp(Number((holder.photoTransform.zoom + step).toFixed(2)), 1.0, 3.0);
             Store.updateSelectedPhotoTransform({ zoom: nextZoom }, 'photo-transform-live', true);
           }, { passive: false });
         }
@@ -4048,6 +4771,22 @@
           }
           yearSelect.addEventListener('change', (e) => Store.setYear(Number(e.target.value)));
 
+          const startMonthSelect = document.getElementById('startMonthSelect');
+          for (let m = 1; m <= 12; m++) {
+            const opt = document.createElement('option');
+            opt.value = String(m);
+            opt.textContent = `${m}月〜`;
+            if (m === Store.state.startMonth) opt.selected = true;
+            startMonthSelect.appendChild(opt);
+          }
+          startMonthSelect.addEventListener('change', (e) => {
+            Store.setStartMonth(Number(e.target.value));
+            const label = Store.state.startMonth === 1
+              ? `${Store.state.year}年（1月始まり）`
+              : `${Store.state.year}年${Store.state.startMonth}月始まり（${Store.state.year + 1}年まで）`;
+            this.showToast(`開始月を変更しました: ${label}`);
+          });
+
           document.getElementById('btnUndo').addEventListener('click', () => {
             if (Store.undo()) this.showToast('操作を元に戻しました');
           });
@@ -4077,8 +4816,13 @@
           this.bindFileDrop(document.getElementById('paperSheet'), async (files, dt) => {
             const poolId = dt?.getData('application/x-calender-photo-id');
             if (poolId) {
-              Store.assignPhotoToSheet(Store.state.selectedSheetIndex, poolId);
-              this.showToast('選択中シートに写真を配置しました');
+              if (Store.isEditingCover()) {
+                Store.assignPhotoToCover(poolId);
+                this.showToast('表紙に写真を配置しました');
+              } else {
+                Store.assignPhotoToSheet(Store.state.selectedSheetIndex, poolId);
+                this.showToast('選択中シートに写真を配置しました');
+              }
               return;
             }
             if (files.length > 0) await this.handleFilesUpload(files);
@@ -4099,12 +4843,23 @@
             this.showToast(next ? '印刷ガイドを表示中（書き出しには含まれません）' : '印刷ガイドを非表示にしました');
           });
 
-          document.getElementById('btnPrevSheet').addEventListener('click', () => {
-            Store.selectSheet(Store.state.selectedSheetIndex - 1);
-          });
-          document.getElementById('btnNextSheet').addEventListener('click', () => {
-            Store.selectSheet(Store.state.selectedSheetIndex + 1);
-          });
+          const goPrev = () => {
+            if (Store.isEditingCover()) return;
+            if (Store.state.selectedSheetIndex === 0 && Store.state.cover?.enabled) {
+              Store.selectCover();
+            } else {
+              Store.selectSheet(Store.state.selectedSheetIndex - 1);
+            }
+          };
+          const goNext = () => {
+            if (Store.isEditingCover()) {
+              Store.selectSheet(0);
+            } else {
+              Store.selectSheet(Store.state.selectedSheetIndex + 1);
+            }
+          };
+          document.getElementById('btnPrevSheet').addEventListener('click', goPrev);
+          document.getElementById('btnNextSheet').addEventListener('click', goNext);
 
           document.addEventListener('keydown', (e) => {
             const tag = document.activeElement?.tagName;
@@ -4121,8 +4876,8 @@
               if (Store.redo()) this.showToast('操作をやり直しました');
               return;
             }
-            if (e.key === 'ArrowLeft') Store.selectSheet(Store.state.selectedSheetIndex - 1);
-            else if (e.key === 'ArrowRight') Store.selectSheet(Store.state.selectedSheetIndex + 1);
+            if (e.key === 'ArrowLeft') goPrev();
+            else if (e.key === 'ArrowRight') goNext();
           });
 
           document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
@@ -4201,6 +4956,10 @@
           if (yearSelect && Number(yearSelect.value) !== state.year) {
             yearSelect.value = String(state.year);
           }
+          const startMonthSelect = document.getElementById('startMonthSelect');
+          if (startMonthSelect && Number(startMonthSelect.value) !== (state.startMonth || 1)) {
+            startMonthSelect.value = String(state.startMonth || 1);
+          }
           const btnUndo = document.getElementById('btnUndo');
           const btnRedo = document.getElementById('btnRedo');
           if (btnUndo) {
@@ -4232,14 +4991,98 @@
         },
 
         renderSheetList(state) {
-          const { sheets, selectedSheetIndex, photoAssets, canvas, layout, mode, label } = state;
-          document.getElementById('sheetListTitle').textContent = `シート一覧 (${sheets.length}枚)`;
+          const { sheets, selectedSheetIndex, photoAssets, canvas, layout, mode, label, year, startMonth, cover } = state;
+          const isCoverOn = Boolean(cover?.enabled);
+          const isCoverActive = Store.isEditingCover();
+          const totalPages = sheets.length + (isCoverOn ? 1 : 0);
+          document.getElementById('sheetListTitle').textContent = isCoverOn
+            ? `シート一覧 (表紙+${sheets.length}枚 / 計${totalPages})`
+            : `シート一覧 (${sheets.length}枚)`;
           const container = document.getElementById('sheetList');
           container.innerHTML = '';
 
+          // 表紙カード または 表紙追加クイックボタン (v1.7 衝突⑤対策: sheets配列添字をずらさない)
+          if (isCoverOn) {
+            const cCard = document.createElement('div');
+            cCard.className = `sheet-card cover-card${isCoverActive ? ' active' : ''}`;
+            const cAsset = cover.photoId ? photoAssets.get(cover.photoId) : null;
+            const cGeom = LayoutEngine.computeCoverLayout(canvas, layout, cover, label, year, startMonth || 1);
+            let cDot = 'none';
+            let cSub = '表紙写真未設定';
+            if (cAsset) {
+              const cPlace = PhotoTransformMath.computePlacement(cGeom.photoFrame, cAsset.naturalWidth, cAsset.naturalHeight, cover.photoTransform);
+              cDot = PhotoTransformMath.getDpiStatus(cPlace.effectiveDpi, canvas.dpi).level;
+              cSub = cAsset.name;
+            }
+            const cThumb = document.createElement('div');
+            cThumb.className = 'sheet-thumb';
+            if (cAsset) {
+              const img = document.createElement('img');
+              img.src = cAsset.previewUrl;
+              img.alt = cAsset.name;
+              cThumb.appendChild(img);
+            } else {
+              cThumb.textContent = '表紙';
+            }
+            const cMeta = document.createElement('div');
+            cMeta.className = 'sheet-meta';
+            const cTitle = document.createElement('div');
+            cTitle.className = 'sheet-title';
+            const cTitleSpan = document.createElement('span');
+            const cBadge = document.createElement('span');
+            cBadge.className = 'cover-badge-mini';
+            cBadge.textContent = '表紙';
+            cTitleSpan.appendChild(cBadge);
+            cTitleSpan.appendChild(document.createTextNode(CalendarGenerator.getPeriodLabel(year, startMonth || 1)));
+            cTitle.appendChild(cTitleSpan);
+            const cDotEl = document.createElement('span');
+            cDotEl.className = `dpi-dot ${cDot}`;
+            cTitle.appendChild(cDotEl);
+            const cSubEl = document.createElement('div');
+            cSubEl.className = 'sheet-sub';
+            cSubEl.textContent = cSub;
+            cMeta.appendChild(cTitle);
+            cMeta.appendChild(cSubEl);
+            cCard.appendChild(cThumb);
+            cCard.appendChild(cMeta);
+            cCard.addEventListener('click', () => Store.selectCover());
+            this.bindFileDrop(cCard, async (files, dt) => {
+              const poolId = dt?.getData('application/x-calender-photo-id');
+              if (poolId) {
+                Store.assignPhotoToCover(poolId);
+                Store.selectCover();
+                this.showToast('表紙に写真を配置しました');
+              } else if (files.length > 0) {
+                const loaded = [];
+                for (const f of files) {
+                  try { loaded.push(await ImageLoader.loadPhotoAsset(f)); } catch (err) { this.showToast(err.message, 'error'); }
+                }
+                if (loaded.length > 0) {
+                  Store.addPhotoAssets(loaded, false);
+                  Store.assignPhotoToCover(loaded[0].id);
+                  Store.selectCover();
+                }
+              }
+            });
+            container.appendChild(cCard);
+          } else {
+            const quickBtn = document.createElement('button');
+            quickBtn.type = 'button';
+            quickBtn.id = 'btnQuickEnableCover';
+            quickBtn.className = 'cover-quick-btn';
+            quickBtn.textContent = '＋ 表紙（カバー）シートを追加';
+            quickBtn.addEventListener('click', () => {
+              Store.updateCover({ enabled: true });
+              Store.selectCover();
+              Store.setActiveTab('layout');
+              this.showToast('表紙シートを有効化しました');
+            });
+            container.appendChild(quickBtn);
+          }
+
           for (const sheet of sheets) {
             const card = document.createElement('div');
-            card.className = `sheet-card${sheet.sheetIndex === selectedSheetIndex ? ' active' : ''}`;
+            card.className = `sheet-card${!isCoverActive && sheet.sheetIndex === selectedSheetIndex ? ' active' : ''}`;
             const asset = sheet.photoId ? photoAssets.get(sheet.photoId) : null;
             const geom = LayoutEngine.computeSheetLayout(canvas, layout, mode, sheet.months);
 
@@ -4267,7 +5110,7 @@
             const title = document.createElement('div');
             title.className = 'sheet-title';
             const titleSpan = document.createElement('span');
-            titleSpan.textContent = `#${sheet.sheetIndex + 1} ${LabelFormatter.getSheetShortTitle(sheet.months, label)}`;
+            titleSpan.textContent = `#${sheet.sheetIndex + 1} ${LabelFormatter.getSheetShortTitle(sheet.months, label, year, startMonth || 1)}`;
             title.appendChild(titleSpan);
             const dot = document.createElement('span');
             dot.className = `dpi-dot ${dotClass}`;
@@ -4391,8 +5234,13 @@
             btnUse.textContent = '配置';
             btnUse.title = '現在選択中のシートへ配置';
             btnUse.addEventListener('click', () => {
-              Store.assignPhotoToSheet(Store.state.selectedSheetIndex, asset.id);
-              this.showToast(`シート #${Store.state.selectedSheetIndex + 1} に配置しました`);
+              if (Store.isEditingCover()) {
+                Store.assignPhotoToCover(asset.id);
+                this.showToast('表紙に配置しました');
+              } else {
+                Store.assignPhotoToSheet(Store.state.selectedSheetIndex, asset.id);
+                this.showToast(`シート #${Store.state.selectedSheetIndex + 1} に配置しました`);
+              }
             });
 
             const btnDel = document.createElement('button');
@@ -4524,13 +5372,16 @@
         },
 
         buildPhotoTab(body, state) {
+          const isCover = Store.isEditingCover();
           const sheet = state.sheets[state.selectedSheetIndex] || state.sheets[0];
-          const asset = sheet.photoId ? state.photoAssets.get(sheet.photoId) : null;
+          const holder = isCover ? state.cover : sheet;
+          const targetLabel = isCover ? '表紙' : `シート（#${sheet.sheetIndex + 1}）`;
+          const asset = holder.photoId ? state.photoAssets.get(holder.photoId) : null;
 
           if (!asset) {
             body.innerHTML = `
               <div class="alert-box alert-info">
-                現在選択中のシート（#${sheet.sheetIndex + 1}）には写真が設定されていません。<br />
+                現在選択中の${targetLabel}には写真が設定されていません。<br />
                 左下の「写真プール」から「配置」を押すか、プレビューへ画像をドロップしてください。
               </div>
               <button type="button" id="btnPickForSheet" class="btn btn-primary btn-block">写真を選択して配置</button>
@@ -4539,10 +5390,12 @@
             return;
           }
 
-          const geom = LayoutEngine.computeSheetLayout(state.canvas, state.layout, state.mode, sheet.months);
-          const place = PhotoTransformMath.computePlacement(geom.photoFrame, asset.naturalWidth, asset.naturalHeight, sheet.photoTransform);
+          const pf = isCover
+            ? LayoutEngine.computeCoverLayout(state.canvas, state.layout, state.cover, state.label, state.year, state.startMonth || 1).photoFrame
+            : LayoutEngine.computeSheetLayout(state.canvas, state.layout, state.mode, sheet.months).photoFrame;
+          const place = PhotoTransformMath.computePlacement(pf, asset.naturalWidth, asset.naturalHeight, holder.photoTransform);
           const st = PhotoTransformMath.getDpiStatus(place.effectiveDpi, state.canvas.dpi);
-          const t = sheet.photoTransform;
+          const t = holder.photoTransform;
 
           body.innerHTML = `
             <div class="field-group">
@@ -4620,12 +5473,23 @@
           );
 
           body.querySelector('#btnResetTrans').addEventListener('click', () => Store.resetSelectedPhotoTransform());
-          body.querySelector('#btnDetachPhoto').addEventListener('click', () => Store.assignPhotoToSheet(sheet.sheetIndex, null));
+          body.querySelector('#btnDetachPhoto').addEventListener('click', () => {
+            if (Store.isEditingCover()) Store.assignPhotoToCover(null);
+            else Store.assignPhotoToSheet(sheet.sheetIndex, null);
+          });
         },
 
         buildLabelTab(body, state) {
           const l = state.label;
+          const sm = state.startMonth || 1;
           const holidayCount = HolidayEngine.getHolidaysForYear(state.year).size;
+          const nextHolidayCount = sm > 1 ? HolidayEngine.getHolidaysForYear(state.year + 1).size : 0;
+          const yearHint = sm > 1
+            ? `${state.year}年 / ${state.year + 1}年`
+            : `${state.year}`;
+          const holidayHint = sm > 1
+            ? `${state.year}年の祝日: ${holidayCount}日 / ${state.year + 1}年の祝日: ${nextHolidayCount}日（年またぎ自動判定）`
+            : `${state.year}年の日本の祝日: ${holidayCount}日（セル幅が極端に狭い場合は日付色のみ適用）`;
 
           body.innerHTML = `
             <div class="field-group">
@@ -4638,7 +5502,7 @@
 
             <label class="checkbox-row">
               <input id="chkShowYear" type="checkbox" ${l.showYearInHeader ? 'checked' : ''} />
-              <span>月見出しに対象年（${state.year}）を併記する</span>
+              <span>月見出しに対象年（${yearHint}）を併記する</span>
             </label>
 
             <div class="field-group">
@@ -4651,7 +5515,7 @@
                 <input id="chkShowHolidayNames" type="checkbox" ${l.showHolidayNames ? 'checked' : ''} ${l.showHolidays ? '' : 'disabled'} />
                 <span>祝日名を日付の下に表示する</span>
               </label>
-              <span class="field-hint">${state.year}年の日本の祝日: ${holidayCount}日（セル幅が極端に狭い場合は日付色のみ適用）</span>
+              <span class="field-hint">${holidayHint}</span>
             </div>
 
             <div class="field-group">
@@ -4910,6 +5774,47 @@
             </div>
 
             <div class="inspector-section">
+              <div class="inspector-section-title">表紙（カバー）シート設定</div>
+              <div class="inspector-section-body">
+                <label class="checkbox-row">
+                  <input id="chkCoverEnabled" type="checkbox" ${state.cover?.enabled ? 'checked' : ''} />
+                  <span>表紙シートを有効にして先頭ページに出力する</span>
+                </label>
+                ${state.cover?.enabled ? `
+                  <div class="field-group">
+                    <div class="field-hint">表紙レイアウト</div>
+                    <div class="segmented" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
+                      <button type="button" data-cover-style="photo-top" class="${state.cover.layoutStyle === 'photo-top' ? 'active' : ''}">写真上</button>
+                      <button type="button" data-cover-style="photo-bottom" class="${state.cover.layoutStyle === 'photo-bottom' ? 'active' : ''}">写真下</button>
+                      <button type="button" data-cover-style="full-bleed-overlay" class="${state.cover.layoutStyle === 'full-bleed-overlay' ? 'active' : ''}">全面重ね</button>
+                    </div>
+                  </div>
+                  <label class="checkbox-row">
+                    <input id="chkCoverShowYear" type="checkbox" ${state.cover.showYear !== false ? 'checked' : ''} />
+                    <span>表紙に年号を表示する</span>
+                  </label>
+                  <div class="field-group">
+                    <div class="field-hint">年号表記（空欄で自動: ${escapeHtml(CalendarGenerator.getPeriodLabel(state.year, state.startMonth || 1))}）</div>
+                    <input id="inpCoverYearText" type="text" class="input input-sm" value="${escapeHtml(state.cover.yearText || '')}" placeholder="${escapeHtml(CalendarGenerator.getPeriodLabel(state.year, state.startMonth || 1))}" maxlength="30" />
+                  </div>
+                  <div class="field-group">
+                    <div class="field-hint">タイトル</div>
+                    <input id="inpCoverTitle" type="text" class="input input-sm" value="${escapeHtml(state.cover.title || '')}" placeholder="例: MY PHOTO CALENDAR" maxlength="50" />
+                  </div>
+                  <div class="field-group">
+                    <div class="field-hint">サブタイトル</div>
+                    <input id="inpCoverSubtitle" type="text" class="input input-sm" value="${escapeHtml(state.cover.subtitle || '')}" placeholder="例: 四季の記録" maxlength="60" />
+                  </div>
+                  <div class="row-2">
+                    <label class="field-hint">文字色${state.cover.layoutStyle === 'full-bleed-overlay' ? ' (白固定)' : ''}<br /><input id="colCoverText" type="color" value="${escapeHtml(state.cover.textColor || '#1E293B')}" ${state.cover.layoutStyle === 'full-bleed-overlay' ? 'disabled' : ''} style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                    <label class="field-hint">アクセント線<br /><input id="colCoverAccent" type="color" value="${escapeHtml(state.cover.accentColor || '#38BDF8')}" style="width:100%;height:26px;border:none;background:transparent;cursor:pointer;" /></label>
+                  </div>
+                  <button type="button" id="btnFocusCover" class="btn btn-sm btn-block">表紙プレビューを表示</button>
+                ` : '<span class="field-hint">有効化すると左ペイン最上部に「表紙」カードが追加され、JPG/PDF出力時に先頭ページとして出力されます。</span>'}
+              </div>
+            </div>
+
+            <div class="inspector-section">
               <div class="inspector-section-title">印刷・断裁ガイド（プレビュー専用）</div>
               <div class="inspector-section-body">
                 <label class="checkbox-row">
@@ -4991,6 +5896,44 @@
           body.querySelector('#btnSafe3mm').addEventListener('click', () => Store.setSafeMarginMm(3));
           body.querySelector('#btnSafe5mm').addEventListener('click', () => Store.setSafeMarginMm(5));
           body.querySelector('#chkSeparators').addEventListener('change', (e) => Store.updateLayout({ showSeparators: e.target.checked }));
+
+          body.querySelector('#chkCoverEnabled').addEventListener('change', (e) => {
+            const on = e.target.checked;
+            Store.updateCover({ enabled: on });
+            if (on) Store.selectCover();
+            this.showToast(on ? '表紙シートを有効化しました' : '表紙シートを無効化しました');
+          });
+          if (state.cover?.enabled) {
+            body.querySelectorAll('button[data-cover-style]').forEach((btn) => {
+              btn.addEventListener('click', () => Store.updateCover({ layoutStyle: btn.dataset.coverStyle }));
+            });
+            body.querySelector('#chkCoverShowYear').addEventListener('change', (e) => Store.updateCover({ showYear: e.target.checked }));
+            const bindCoverText = (selector, key) => {
+              const el = body.querySelector(selector);
+              if (!el) return;
+              el.addEventListener('focus', () => HistoryManager.beginTransaction(Store.state));
+              el.addEventListener('input', (e) => Store.updateCover({ [key]: e.target.value }, 'preview-only', true));
+              el.addEventListener('blur', () => {
+                HistoryManager.commitTransaction(Store.state);
+                this.renderToolbar(Store.state);
+                Store.notify('sheet-list-only');
+              });
+            };
+            bindCoverText('#inpCoverYearText', 'yearText');
+            bindCoverText('#inpCoverTitle', 'title');
+            bindCoverText('#inpCoverSubtitle', 'subtitle');
+            this.bindLiveColor(
+              body.querySelector('#colCoverText'),
+              (val) => Store.updateCover({ textColor: val }, 'preview-only', true),
+              (val) => Store.updateCover({ textColor: val }, 'all', true)
+            );
+            this.bindLiveColor(
+              body.querySelector('#colCoverAccent'),
+              (val) => Store.updateCover({ accentColor: val }, 'preview-only', true),
+              (val) => Store.updateCover({ accentColor: val }, 'all', true)
+            );
+            body.querySelector('#btnFocusCover').addEventListener('click', () => Store.selectCover());
+          }
         },
 
         exportState: {
@@ -5035,8 +5978,8 @@
             <div class="field-group">
               <div class="field-label"><span>出力対象</span></div>
               <div class="segmented" style="width:100%;display:grid;grid-template-columns:1fr 1fr;">
-                <button type="button" id="expScopeAll" class="${ex.scope === 'all' ? 'active' : ''}">全シート一括 (${st.sheets.length}枚)</button>
-                <button type="button" id="expScopeSingle" class="${ex.scope === 'single' ? 'active' : ''}">表示中のみ (#${st.selectedSheetIndex + 1})</button>
+                <button type="button" id="expScopeAll" class="${ex.scope === 'all' ? 'active' : ''}">${st.cover?.enabled ? `全ページ一括 (表紙+${st.sheets.length}枚)` : `全シート一括 (${st.sheets.length}枚)`}</button>
+                <button type="button" id="expScopeSingle" class="${ex.scope === 'single' ? 'active' : ''}">${Store.isEditingCover() ? '表示中のみ (表紙)' : `表示中のみ (#${st.selectedSheetIndex + 1})`}</button>
               </div>
             </div>
 
@@ -5070,7 +6013,7 @@
                     </div>
                     <div class="quality-row-actions">
                       <span class="badge badge-${item.level}">${escapeHtml(item.badgeText)}</span>
-                      <button type="button" class="btn btn-sm" data-jump-sheet="${item.sheetIndex}" data-jump-code="${item.code}">移動</button>
+                      <button type="button" class="btn btn-sm" data-jump-sheet="${item.sheetIndex}" data-jump-cover="${item.isCover ? 'true' : 'false'}" data-jump-code="${item.code}">移動</button>
                     </div>
                   </div>
                 `).join('')}
@@ -5091,14 +6034,16 @@
           body.querySelector('#expScopeSingle').addEventListener('click', () => { ex.scope = 'single'; this.renderExportModal(); });
           body.querySelectorAll('button[data-jump-sheet]').forEach((btn) => {
             btn.addEventListener('click', () => {
+              const isCoverJump = btn.dataset.jumpCover === 'true';
               const targetIdx = Number(btn.dataset.jumpSheet);
               const code = btn.dataset.jumpCode;
               this.closeExportModal();
-              Store.selectSheet(targetIdx);
+              if (isCoverJump) Store.selectCover();
+              else Store.selectSheet(targetIdx);
               if (code === 'low-dpi-danger' || code === 'low-dpi-warn') {
                 Store.setActiveTab('photo');
               }
-              this.showToast(`シート #${targetIdx + 1} へ移動しました`);
+              this.showToast(isCoverJump ? '表紙へ移動しました' : `シート #${targetIdx + 1} へ移動しました`);
             });
           });
           const qInp = body.querySelector('#expJpgQuality');
@@ -5135,18 +6080,19 @@
             };
 
             try {
+              const isCoverExport = Store.isEditingCover();
               if (ex.format === 'jpg') {
                 const res = await Exporters.exportJpg(
                   Store.state,
-                  { scope: ex.scope, sheetIndex: Store.state.selectedSheetIndex, quality: ex.quality },
+                  { scope: ex.scope, sheetIndex: Store.state.selectedSheetIndex, quality: ex.quality, isCover: isCoverExport },
                   onProgress,
                   ex.abortCtrl.signal
                 );
-                this.showToast(`JPGを書き出しました (${res.count}シート)`, 'ok');
+                this.showToast(`JPGを書き出しました (${res.count}枚)`, 'ok');
               } else {
                 const res = await Exporters.exportPdf(
                   Store.state,
-                  { scope: ex.scope, sheetIndex: Store.state.selectedSheetIndex },
+                  { scope: ex.scope, sheetIndex: Store.state.selectedSheetIndex, isCover: isCoverExport },
                   onProgress,
                   ex.abortCtrl.signal
                 );
@@ -5178,11 +6124,14 @@
           if (!cond) throw new Error(`SelfTest Failed: ${name} ${detail}`);
         };
 
-        // 本番ストア状態を退避 (V1-BUG-07, v1.6 History/Archive退避含む)
+        // 本番ストア状態を退避 (V1-BUG-07, v1.6 History/Archive, v1.7 startMonth/cover退避含む)
         const snap = {
           year: Store.state.year,
+          startMonth: Store.state.startMonth,
           mode: Store.state.mode,
+          editingTarget: Store.state.editingTarget,
           selectedSheetIndex: Store.state.selectedSheetIndex,
+          cover: { ...Store.state.cover, photoTransform: { ...Store.state.cover.photoTransform } },
           view: { ...Store.state.view },
           canvas: { ...Store.state.canvas },
           label: {
@@ -5208,7 +6157,8 @@
           assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
           assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
           assert('escapeHtml sanitizes tags & quotes', escapeHtml('<b>"A"&\'</b>') === '&lt;b&gt;&quot;A&quot;&amp;&#39;&lt;/b&gt;');
-          assert('APP_VERSION is 1.6.1', APP_VERSION === '1.6.1');
+          assert('APP_VERSION is 1.7', APP_VERSION === '1.7');
+          assert('Default startMonth is 1 & cover disabled', Store.state.startMonth === 1 && Store.state.cover.enabled === false && Store.state.editingTarget === 'sheet');
           assert('Default view printGuides is false & safeMargin 3mm', Store.state.view.showPrintGuides === false && Store.state.view.safeMarginMm === 3 && Store.state.canvas.bleedMm === 0);
           assert('Default showHolidays is true', Store.state.label.showHolidays === true);
           assert('Default showHolidayNames is true', Store.state.label.showHolidayNames === true);
@@ -5697,10 +6647,121 @@
             HistoryManager.reset();
           }
 
+          // 11. v1.7 任意開始月（年またぎ自動繰上げ）＆表紙シートテスト
+          {
+            // getEffectiveYear / getPeriodLabel / getMonthsForSheet
+            assert('getEffectiveYear Apr-start rollover', CalendarGenerator.getEffectiveYear(2027, 4, 4) === 2027 && CalendarGenerator.getEffectiveYear(2027, 12, 4) === 2027 && CalendarGenerator.getEffectiveYear(2027, 1, 4) === 2028 && CalendarGenerator.getEffectiveYear(2027, 3, 4) === 2028);
+            assert('getPeriodLabel Jan vs Apr', CalendarGenerator.getPeriodLabel(2027, 1) === '2027' && CalendarGenerator.getPeriodLabel(2027, 4) === '2027 - 2028');
+            const m1Apr = CalendarGenerator.getMonthsForSheet('1m', 0, 4);
+            const m1AprLast = CalendarGenerator.getMonthsForSheet('1m', 11, 4);
+            const m3AprLast = CalendarGenerator.getMonthsForSheet('3m', 3, 4);
+            assert('getMonthsForSheet Apr-start 1m/3m', m1Apr[0] === 4 && m1AprLast[0] === 3 && m3AprLast.join(',') === '1,2,3');
+
+            // 2027年4月始まり時の実効年検証: 2028年2月=29日(閏年), 2028年3月=20日春分の日
+            const gApr = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [2], Store.state.label);
+            const feb28Model = LayoutEngine.computeBlockRenderModel(gApr.blocks[0], {
+              year: 2027,
+              startMonth: 4,
+              label: { ...Store.state.label, showYearInHeader: true, showHolidays: true, showHolidayNames: true },
+              layout: Store.state.layout
+            });
+            assert('Apr-start 2027->2028 Feb has 29 days & header 2028', feb28Model.effectiveYear === 2028 && feb28Model.header.text.includes('2028') && feb28Model.days.length === 29);
+
+            const gMar = LayoutEngine.computeSheetLayout(Store.state.canvas, Store.state.layout, '1m', [3], Store.state.label);
+            const mar28Model = LayoutEngine.computeBlockRenderModel(gMar.blocks[0], {
+              year: 2027,
+              startMonth: 4,
+              label: { ...Store.state.label, showYearInHeader: true, showHolidays: true, showHolidayNames: true },
+              layout: Store.state.layout
+            });
+            const mar20 = mar28Model.days.find((d) => d.date === 20);
+            const mar21 = mar28Model.days.find((d) => d.date === 21);
+            assert('Apr-start 2027->2028 Mar 20 is 春分の日 (not 21)', mar28Model.effectiveYear === 2028 && mar20 && mar20.isHoliday && mar20.holidayName === '春分の日' && (!mar21 || !mar21.isHoliday));
+
+            // SheetShortTitle 年またぎ表記
+            assert('getSheetShortTitle adds rolled year for Apr-start', LabelFormatter.getSheetShortTitle([1, 2, 3], { ...Store.state.label, monthFormat: 'ja-num' }, 2027, 4).includes('2028'));
+            assert('getSheetShortTitle omits year for Jan-start', !LabelFormatter.getSheetShortTitle([1], { ...Store.state.label, monthFormat: 'ja-num' }, 2027, 1).includes('2027'));
+
+            // computeCoverLayout 全3スタイル × フチあり/なし幾何境界検証
+            for (const cStyle of ['photo-top', 'photo-bottom', 'full-bleed-overlay']) {
+              for (const bLess of [false, true]) {
+                const cg = LayoutEngine.computeCoverLayout(
+                  CANVAS_PRESETS.a4,
+                  { ...Store.state.layout, photoBorderless: bLess },
+                  { ...createDefaultCover(), enabled: true, layoutStyle: cStyle, title: 'テスト表紙', subtitle: 'Sub' },
+                  Store.state.label,
+                  2027,
+                  4
+                );
+                assert(`Cover ${cStyle} b=${bLess} in bounds`, cg.photoFrame.w > 0 && cg.photoFrame.h > 0 && cg.textArea.w > 0 && cg.textArea.h > 0 && cg.year && cg.year.text === '2027 - 2028');
+              }
+            }
+
+            // 衝突⑤: 表紙 ON・選択・写真割当状態での 1m->2m->3m->1m 切替インデックス不変性
+            HistoryManager.reset();
+            Store.state.mode = '1m';
+            Store.state.startMonth = 4;
+            Store.state.assignmentsByMode = { '1m': createEmptyAssignments(12), '2m': null, '3m': null };
+            Store.state.sheets = buildSheetsForMode('1m', Store.state.assignmentsByMode['1m'], 4);
+            Store.state.photoAssets.clear();
+            Store._assetArchive.clear();
+            Store.state.photoOrder = [];
+            const cMock = { id: '__cov_p', name: 'cover.jpg', naturalWidth: 2400, naturalHeight: 1600, originalUrl: 'blob:mock-c', previewUrl: 'blob:mock-c' };
+            const sMock = { id: '__sh_p', name: 's1.jpg', naturalWidth: 2400, naturalHeight: 1600, originalUrl: 'blob:mock-s', previewUrl: 'blob:mock-s' };
+            Store.addPhotoAssets([cMock, sMock], false);
+            Store.updateCover({ enabled: true, title: '日本の四季カレンダー' });
+            Store.assignPhotoToCover('__cov_p');
+            Store.assignPhotoToSheet(0, '__sh_p');
+            Store.selectCover();
+            Store.setMode('3m');
+            assert('Mode switch 1m->3m keeps cover isolated & selected', Store.isEditingCover() && Store.state.cover.photoId === '__cov_p' && Store.state.sheets.length === 4 && Store.state.sheets[0].months[0] === 4 && Store.state.sheets[0].photoId === '__sh_p');
+            Store.setMode('1m');
+            assert('Mode switch 3m->1m preserves 12 sheets', Store.state.sheets.length === 12 && Store.state.sheets[0].photoId === '__sh_p');
+
+            // QualityChecker 表紙込み件数確認
+            const qCov = QualityChecker.analyzeSheets(Store.state, 'all');
+            assert('QualityChecker includes cover as first item (13 total)', qCov.totalSheets === 13 && qCov.items[0].isCover === true && qCov.items[0].title === '表紙');
+
+            // 表紙写真削除 -> Undo 復元
+            Store.removePhotoAsset('__cov_p');
+            assert('Removing cover photo clears cover.photoId', Store.state.cover.photoId === null);
+            assert('Undo restores cover photo from archive', Store.undo() === true && Store.state.cover.photoId === '__cov_p' && Store.state.photoAssets.has('__cov_p'));
+
+            // 表紙テキスト実ピクセル非空白検証
+            const covCanvas = document.createElement('canvas');
+            covCanvas.width = 600;
+            covCanvas.height = 300;
+            const cctx = covCanvas.getContext('2d', { willReadFrequently: true });
+            cctx.fillStyle = '#FFFFFF';
+            cctx.fillRect(0, 0, covCanvas.width, covCanvas.height);
+            const covGeom = LayoutEngine.computeCoverLayout(
+              CANVAS_PRESETS.a4,
+              Store.state.layout,
+              { ...createDefaultCover(), enabled: true, layoutStyle: 'photo-top', title: '日本の四季カレンダー', subtitle: 'Photo 2027-2028' },
+              Store.state.label,
+              2027,
+              4
+            );
+            const ta = covGeom.textArea;
+            const pxPerMm = covCanvas.width / ta.w;
+            covCanvas.height = Math.max(1, Math.round(ta.h * pxPerMm));
+            cctx.fillStyle = '#FFFFFF';
+            cctx.fillRect(0, 0, covCanvas.width, covCanvas.height);
+            CanvasRenderer.drawCoverText(cctx, covGeom, pxPerMm, ta.x, ta.y, { drawAccentLine: true });
+            assert('Cover text renders visible pixels', hasNonWhitePixel(cctx, 0, 0, covCanvas.width, covCanvas.height));
+            covCanvas.width = 0;
+            covCanvas.height = 0;
+
+            HistoryManager.reset();
+          }
+
           return { total: results.length, passed: results.length, results };
         } finally {
           HistoryManager.reset();
           Store.state.year = snap.year;
+          Store.state.startMonth = snap.startMonth;
+          Store.state.cover = snap.cover;
+          Store.state.editingTarget = snap.editingTarget;
           Store.state.view = snap.view;
           Store.state.canvas = snap.canvas;
           Store.state.label = snap.label;
@@ -5711,7 +6772,7 @@
           Store.state.assignmentsByMode = snap.assignmentsByMode;
           Store.state.mode = snap.mode;
           Store.state.selectedSheetIndex = snap.selectedSheetIndex;
-          Store.state.sheets = buildSheetsForMode(snap.mode, snap.assignmentsByMode[snap.mode]);
+          Store.state.sheets = buildSheetsForMode(snap.mode, snap.assignmentsByMode[snap.mode], snap.startMonth);
         }
       };
 
