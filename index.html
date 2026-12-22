@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CalenderFramer v1.7 - 写真カレンダー制作スタジオ</title>
+  <title>CalenderFramer v1.8 - 写真カレンダー制作スタジオ</title>
   <style>
     /* ==========================================================================
        1. デザインシステム変数 & ベーススタイル
@@ -1063,6 +1063,82 @@
     .toast.ok { border-left: 4px solid var(--ok); }
     .toast.warn { border-left: 4px solid var(--warn); }
     .toast.error { border-left: 4px solid var(--danger); }
+
+    /* v1.8 復元バナー・自動保存ステータス・テンプレート一覧 */
+    .restore-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 16px;
+      background: rgba(14, 165, 233, 0.16);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+    .restore-banner.open {
+      display: flex;
+    }
+    .restore-banner-actions {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .autosave-status {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .autosave-status.saved {
+      color: #86efac;
+    }
+    .autosave-status.saving {
+      color: #7dd3fc;
+    }
+    .template-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .template-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+    }
+    .template-card-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .template-card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .template-card-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .template-card-actions {
+      display: inline-flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body>
@@ -1073,7 +1149,7 @@
         <div class="brand">
           <div class="brand-icon">CF</div>
           <span>CalenderFramer</span>
-          <span class="version-badge">v1.7</span>
+          <span class="version-badge">v1.8</span>
         </div>
         <div class="toolbar-divider"></div>
         <div class="history-btn-group" role="group" aria-label="履歴操作">
@@ -1095,6 +1171,7 @@
 
       <div class="toolbar-group" style="justify-content:flex-end;">
         <div id="canvasSummaryPill" class="summary-pill" title="現在のキャンバス仕様"></div>
+        <button type="button" id="btnOpenProjectModal" class="btn" title="下書き保存・設定JSON入出力・テンプレート管理">保存 / テンプレ</button>
         <button type="button" id="btnAddPhotosTop" class="btn">＋ 写真を追加</button>
         <button type="button" id="btnOpenExport" class="btn btn-primary">書き出し (JPG / PDF)</button>
       </div>
@@ -1141,12 +1218,21 @@
           </div>
         </div>
 
+        <div id="draftRestoreBanner" class="restore-banner" role="status">
+          <span id="draftRestoreText">前回の編集内容が残っています。</span>
+          <div class="restore-banner-actions">
+            <button type="button" id="btnRestoreDraft" class="btn btn-sm btn-primary">前回の作業を復元</button>
+            <button type="button" id="btnDiscardDraft" class="btn btn-sm">破棄して新規作成</button>
+          </div>
+        </div>
+
         <div id="stageHost" class="stage-canvas-host">
           <div id="paperSheet" class="paper-sheet"></div>
         </div>
 
         <div class="stage-footer">
           <span id="stageFooterLeft">実寸管理: mm 基準</span>
+          <span id="stageAutosaveStatus" class="autosave-status">自動保存待機中</span>
           <span id="stageFooterRight">出力予想サイズ: -</span>
         </div>
       </section>
@@ -1166,6 +1252,21 @@
 
   <!-- 隠しファイル入力 -->
   <input id="photoFileInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden />
+  <input id="settingsJsonInput" type="file" accept="application/json,.json" hidden />
+
+  <!-- 保存 / テンプレート管理モーダル (v1.8) -->
+  <div id="projectModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+    <div class="modal-card" style="max-width:560px;">
+      <div class="modal-header">
+        <span id="projectModalTitle">保存・復元 / テンプレート管理</span>
+        <button type="button" id="btnCloseProjectModal" class="icon-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div id="projectModalBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" id="btnCloseProjectFooter" class="btn">閉じる</button>
+      </div>
+    </div>
+  </div>
 
   <!-- 書き出しモーダル -->
   <div id="exportModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
@@ -1193,7 +1294,10 @@
       /* ========================================================================
        * 1. 定数・プリセット定義 & 共通サニタイザ
        * ======================================================================== */
-      const APP_VERSION = '1.7';
+      const APP_VERSION = '1.8';
+      const PROJECT_SCHEMA_VERSION = 1;
+      const IDB_NAME = 'CalenderFramerDB';
+      const IDB_VERSION = 1;
       const MAX_HISTORY = 30;
       const MAX_CANVAS_DIM = 8192;
       const MAX_CANVAS_PIXELS = 50000000;
@@ -1285,6 +1389,62 @@
 
       const BG_SWATCHES = ['#FFFFFF', '#FAF8F5', '#F1F5F9', '#1E293B', '#0F172A'];
       const BORDER_COLOR_SWATCHES = ['#FFFFFF', '#CBD5E1', '#94A3B8', '#334155', '#0F172A'];
+
+      // v1.8 同梱の標準テンプレートプリセット (4種)
+      const BUILTIN_TEMPLATES = [
+        {
+          id: 'builtin-wall-modern',
+          name: '壁掛け A4 モダン',
+          desc: 'A4縦・300dpi・写真上56%・フチあり・ゴシック・白背景',
+          builtin: true,
+          data: {
+            mode: '1m',
+            canvas: { presetId: 'a4', widthMm: 210, heightMm: 297, orientation: 'portrait', dpi: 300, displayUnit: 'mm', backgroundColor: '#FFFFFF', bleedMm: 0 },
+            label: { weekStart: 'sunday', weekdayFormat: 'ja-short', monthFormat: 'ja-num', showYearInHeader: true, showHolidays: true, showHolidayNames: true, fontStyle: 'gothic', headerFontScale: 1.0, weekdayFontScale: 1.0, dayFontScale: 1.0, headerAlign: 'center', dayAlign: 'center', holidayColor: '#DC2626', sundayColor: '#DC2626', saturdayColor: '#2563EB', weekdayColor: '#1E293B' },
+            layout: { templateId: 'photo-top', photoBorderless: false, photoRatio: 0.56, marginMm: 10, showSeparators: true, photoRadiusMm: 0, photoBorderWidthMm: 0, photoBorderColor: '#CBD5E1' },
+            cover: { enabled: false, showYear: true, yearText: '', title: 'MY PHOTO CALENDAR', subtitle: '', layoutStyle: 'photo-top', textColor: '#1E293B', accentColor: '#38BDF8' }
+          }
+        },
+        {
+          id: 'builtin-desk-cd',
+          name: '卓上 CD シンプル',
+          desc: '卓上CD正方形 120mm・写真左52%・フチなし・丸ゴシック・クリーム背景',
+          builtin: true,
+          data: {
+            mode: '1m',
+            canvas: { presetId: 'cd-square', widthMm: 120, heightMm: 120, orientation: 'portrait', dpi: 300, displayUnit: 'mm', backgroundColor: '#FAF8F5', bleedMm: 0 },
+            label: { weekStart: 'sunday', weekdayFormat: 'en-initial', monthFormat: 'num-padded', showYearInHeader: true, showHolidays: true, showHolidayNames: false, fontStyle: 'rounded', headerFontScale: 1.1, weekdayFontScale: 0.9, dayFontScale: 1.0, headerAlign: 'left', dayAlign: 'center', holidayColor: '#E11D48', sundayColor: '#E11D48', saturdayColor: '#0284C7', weekdayColor: '#334155' },
+            layout: { templateId: 'photo-left', photoBorderless: true, photoRatio: 0.52, marginMm: 6, showSeparators: true, photoRadiusMm: 0, photoBorderWidthMm: 0.5, photoBorderColor: '#CBD5E1' },
+            cover: { enabled: false, showYear: true, yearText: '', title: 'DESK CALENDAR', subtitle: '', layoutStyle: 'full-bleed-overlay', textColor: '#1E293B', accentColor: '#38BDF8' }
+          }
+        },
+        {
+          id: 'builtin-postcard-wa',
+          name: 'ハガキ 和風クラシック',
+          desc: 'ハガキ縦 100×148mm・350dpi・角丸4mm・枠線0.5mm・明朝・和風月名',
+          builtin: true,
+          data: {
+            mode: '1m',
+            canvas: { presetId: 'postcard', widthMm: 100, heightMm: 148, orientation: 'portrait', dpi: 350, displayUnit: 'mm', backgroundColor: '#FAF8F5', bleedMm: 0 },
+            label: { weekStart: 'sunday', weekdayFormat: 'ja-short', monthFormat: 'ja-traditional', showYearInHeader: true, showHolidays: true, showHolidayNames: true, fontStyle: 'mincho', headerFontScale: 1.05, weekdayFontScale: 0.95, dayFontScale: 1.0, headerAlign: 'center', dayAlign: 'center', holidayColor: '#B91C1C', sundayColor: '#B91C1C', saturdayColor: '#1D4ED8', weekdayColor: '#1E293B' },
+            layout: { templateId: 'photo-top', photoBorderless: false, photoRatio: 0.58, marginMm: 6, showSeparators: true, photoRadiusMm: 4, photoBorderWidthMm: 0.5, photoBorderColor: '#94A3B8' },
+            cover: { enabled: false, showYear: true, yearText: '', title: '四季の暦', subtitle: '', layoutStyle: 'photo-top', textColor: '#1E293B', accentColor: '#94A3B8' }
+          }
+        },
+        {
+          id: 'builtin-gallery-dark',
+          name: 'A3 ギャラリー・ダーク',
+          desc: 'A3横 420×297mm・写真右60%・フチなし・欧文セリフ・濃紺背景・表紙ON',
+          builtin: true,
+          data: {
+            mode: '1m',
+            canvas: { presetId: 'a3', widthMm: 420, heightMm: 297, orientation: 'landscape', dpi: 300, displayUnit: 'mm', backgroundColor: '#0F172A', bleedMm: 0 },
+            label: { weekStart: 'monday', weekdayFormat: 'en-short', monthFormat: 'en-short', showYearInHeader: true, showHolidays: true, showHolidayNames: true, fontStyle: 'serif', headerFontScale: 1.15, weekdayFontScale: 0.9, dayFontScale: 1.0, headerAlign: 'left', dayAlign: 'right', holidayColor: '#F87171', sundayColor: '#F87171', saturdayColor: '#60A5FA', weekdayColor: '#F8FAFC' },
+            layout: { templateId: 'photo-right', photoBorderless: true, photoRatio: 0.60, marginMm: 14, showSeparators: true, photoRadiusMm: 0, photoBorderWidthMm: 0, photoBorderColor: '#334155' },
+            cover: { enabled: true, showYear: true, yearText: '', title: 'PHOTO EXHIBITION', subtitle: 'Selected Works', layoutStyle: 'full-bleed-overlay', textColor: '#F8FAFC', accentColor: '#38BDF8' }
+          }
+        }
+      ];
 
       /* ========================================================================
        * 2. Units: 単位変換・PDF座標・Canvas上限チェック (A-3, BUG-07)
@@ -2093,7 +2253,7 @@
           if (this.SUPPORTED_TYPES.has(file.type)) return true;
           return /\.(jpe?g|png|webp)$/i.test(file.name);
         },
-        async loadPhotoAsset(file) {
+        async loadPhotoAsset(file, forcedId = null) {
           if (!this.isSupportedFile(file)) {
             throw new Error(`非対応形式です: ${file.name}（JPEG / PNG / WebP のみ対応。HEIC等は事前にJPEG変換してください）`);
           }
@@ -2144,7 +2304,7 @@
 
             // EXIF回転反映済みの正立版を出力ソースとしても保持する場合は元ファイルから都度 createImageBitmap するため file 自体を保持
             return {
-              id: `photo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+              id: forcedId || `photo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
               file,
               name: file.name,
               naturalWidth: srcW,
@@ -3686,7 +3846,327 @@
       };
 
       /* ========================================================================
-       * 12. Store: アプリ状態管理 & 方式切替時の写真保全 (A-1, A-4, BUG-11, v1.6)
+       * 11.8 ProjectSerializer & ProjectStorage: スキーマ正規化・JSON入出力・IndexedDB (v1.8)
+       * ======================================================================== */
+      const ProjectSerializer = {
+        VALID_MODES: new Set(['1m', '2m', '3m']),
+        VALID_TEMPLATES: new Set(['photo-top', 'photo-bottom', 'photo-left', 'photo-right']),
+        VALID_COVER_STYLES: new Set(['photo-top', 'photo-bottom', 'full-bleed-overlay']),
+        VALID_ALIGNS: new Set(['left', 'center', 'right']),
+
+        /** テンプレートとして再利用する設計設定のみ抽出（写真ID・割当は含めない） */
+        extractTemplatePayload(state) {
+          const c = state.cover || createDefaultCover();
+          return {
+            mode: state.mode,
+            canvas: { ...state.canvas },
+            label: {
+              ...state.label,
+              customWeekdays: [...state.label.customWeekdays],
+              customMonths: [...state.label.customMonths]
+            },
+            layout: { ...state.layout },
+            cover: {
+              enabled: Boolean(c.enabled),
+              showYear: c.showYear !== false,
+              yearText: String(c.yearText ?? ''),
+              title: String(c.title ?? ''),
+              subtitle: String(c.subtitle ?? ''),
+              layoutStyle: this.VALID_COVER_STYLES.has(c.layoutStyle) ? c.layoutStyle : 'photo-top',
+              textColor: String(c.textColor || '#1E293B'),
+              accentColor: String(c.accentColor || '#38BDF8')
+            }
+          };
+        },
+
+        /** 前方・後方互換マイグレーション付きの設定正規化（v1.5単一fontScale・v1.9未知フィールド耐性） */
+        normalizeSettingsData(rawData) {
+          const base = createInitialState();
+          const src = (rawData && typeof rawData === 'object') ? rawData : {};
+          const mode = this.VALID_MODES.has(src.mode) ? src.mode : base.mode;
+          const year = PhotoTransformMath.clamp(Math.round(Number(src.year) || base.year), 1980, 2099);
+          const startMonth = PhotoTransformMath.clamp(Math.round(Number(src.startMonth) || base.startMonth), 1, 12);
+
+          const sc = (src.canvas && typeof src.canvas === 'object') ? src.canvas : {};
+          const presetId = CANVAS_PRESETS[sc.presetId] ? sc.presetId : 'custom';
+          const widthMm = Units.clampMm(Number(sc.widthMm) || base.canvas.widthMm);
+          const heightMm = Units.clampMm(Number(sc.heightMm) || base.canvas.heightMm);
+          const orientation = sc.orientation === 'landscape' || sc.orientation === 'portrait'
+            ? sc.orientation
+            : (widthMm > heightMm ? 'landscape' : 'portrait');
+          const dpi = DPI_OPTIONS.includes(Number(sc.dpi)) ? Number(sc.dpi) : base.canvas.dpi;
+          const canvas = {
+            presetId,
+            widthMm,
+            heightMm,
+            orientation,
+            dpi,
+            displayUnit: sc.displayUnit === 'px' ? 'px' : 'mm',
+            backgroundColor: typeof sc.backgroundColor === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(sc.backgroundColor)
+              ? sc.backgroundColor
+              : base.canvas.backgroundColor,
+            bleedMm: PhotoTransformMath.clamp(Number(sc.bleedMm) || 0, 0, 10)
+          };
+
+          const sl = (src.label && typeof src.label === 'object') ? src.label : {};
+          const legacyScale = Number.isFinite(Number(sl.fontScale)) ? Number(sl.fontScale) : 1.0;
+          const label = {
+            weekStart: sl.weekStart === 'monday' ? 'monday' : 'sunday',
+            weekdayFormat: (WEEKDAY_PRESETS[sl.weekdayFormat] || sl.weekdayFormat === 'custom') ? sl.weekdayFormat : base.label.weekdayFormat,
+            customWeekdays: Array.isArray(sl.customWeekdays) && sl.customWeekdays.length === 7
+              ? sl.customWeekdays.map((v) => String(v ?? '').slice(0, 10))
+              : [...base.label.customWeekdays],
+            monthFormat: (MONTH_PRESETS[sl.monthFormat] || sl.monthFormat === 'custom') ? sl.monthFormat : base.label.monthFormat,
+            customMonths: Array.isArray(sl.customMonths) && sl.customMonths.length === 12
+              ? sl.customMonths.map((v) => String(v ?? '').slice(0, 20))
+              : [...base.label.customMonths],
+            showYearInHeader: sl.showYearInHeader !== false,
+            showHolidays: sl.showHolidays !== false,
+            showHolidayNames: sl.showHolidayNames !== false,
+            fontStyle: FONT_STYLE_PRESETS[sl.fontStyle] ? sl.fontStyle : base.label.fontStyle,
+            headerFontScale: PhotoTransformMath.clamp(Number(sl.headerFontScale ?? legacyScale) || 1.0, 0.7, 1.4),
+            weekdayFontScale: PhotoTransformMath.clamp(Number(sl.weekdayFontScale ?? legacyScale) || 1.0, 0.7, 1.4),
+            dayFontScale: PhotoTransformMath.clamp(Number(sl.dayFontScale ?? legacyScale) || 1.0, 0.7, 1.4),
+            headerAlign: this.VALID_ALIGNS.has(sl.headerAlign) ? sl.headerAlign : 'center',
+            dayAlign: this.VALID_ALIGNS.has(sl.dayAlign) ? sl.dayAlign : 'center',
+            holidayColor: typeof sl.holidayColor === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(sl.holidayColor) ? sl.holidayColor : base.label.holidayColor,
+            sundayColor: typeof sl.sundayColor === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(sl.sundayColor) ? sl.sundayColor : base.label.sundayColor,
+            saturdayColor: typeof sl.saturdayColor === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(sl.saturdayColor) ? sl.saturdayColor : base.label.saturdayColor,
+            weekdayColor: typeof sl.weekdayColor === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(sl.weekdayColor) ? sl.weekdayColor : base.label.weekdayColor
+          };
+
+          const sy = (src.layout && typeof src.layout === 'object') ? src.layout : {};
+          const layout = {
+            templateId: this.VALID_TEMPLATES.has(sy.templateId) ? sy.templateId : base.layout.templateId,
+            photoBorderless: Boolean(sy.photoBorderless),
+            photoRatio: PhotoTransformMath.clamp(Number(sy.photoRatio) || base.layout.photoRatio, 0.35, 0.78),
+            marginMm: PhotoTransformMath.clamp(Number(sy.marginMm) || base.layout.marginMm, 4, 24),
+            showSeparators: sy.showSeparators !== false,
+            photoRadiusMm: PhotoTransformMath.clamp(Number(sy.photoRadiusMm) || 0, 0, 12),
+            photoBorderWidthMm: PhotoTransformMath.clamp(Number(sy.photoBorderWidthMm) || 0, 0, 4),
+            photoBorderColor: typeof sy.photoBorderColor === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(sy.photoBorderColor)
+              ? sy.photoBorderColor
+              : base.layout.photoBorderColor
+          };
+
+          const sv = (src.cover && typeof src.cover === 'object') ? src.cover : {};
+          const cover = {
+            enabled: Boolean(sv.enabled),
+            showYear: sv.showYear !== false,
+            yearText: String(sv.yearText ?? '').slice(0, 30),
+            title: String(sv.title ?? base.cover.title).slice(0, 50),
+            subtitle: String(sv.subtitle ?? '').slice(0, 60),
+            layoutStyle: this.VALID_COVER_STYLES.has(sv.layoutStyle) ? sv.layoutStyle : 'photo-top',
+            textColor: typeof sv.textColor === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(sv.textColor) ? sv.textColor : base.cover.textColor,
+            accentColor: typeof sv.accentColor === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(sv.accentColor) ? sv.accentColor : base.cover.accentColor
+          };
+
+          return { year, startMonth, mode, canvas, label, layout, cover };
+        },
+
+        exportSettingsJson(state) {
+          const payload = {
+            app: 'CalenderFramer',
+            schemaVersion: PROJECT_SCHEMA_VERSION,
+            appVersion: APP_VERSION,
+            kind: 'settings',
+            exportedAt: new Date().toISOString(),
+            data: {
+              year: state.year,
+              startMonth: state.startMonth || 1,
+              ...this.extractTemplatePayload(state)
+            }
+          };
+          return JSON.stringify(payload, null, 2);
+        },
+
+        parseSettingsJson(jsonText) {
+          let parsed;
+          try {
+            parsed = JSON.parse(jsonText);
+          } catch {
+            throw new Error('JSONファイルの形式が正しくありません。');
+          }
+          if (!parsed || typeof parsed !== 'object') {
+            throw new Error('設定データが空または不正です。');
+          }
+          if (parsed.app && parsed.app !== 'CalenderFramer') {
+            throw new Error('CalenderFramer 用の設定ファイルではありません。');
+          }
+          const rawData = (parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+          if (!rawData.canvas && !rawData.label && !rawData.layout) {
+            throw new Error('有効なキャンバス・表記・レイアウト設定が含まれていません。');
+          }
+          return this.normalizeSettingsData(rawData);
+        }
+      };
+
+      const ProjectStorage = {
+        _dbPromise: null,
+        isAvailable() {
+          return typeof indexedDB !== 'undefined' && indexedDB !== null;
+        },
+        openDb() {
+          if (!this.isAvailable()) return Promise.reject(new Error('IndexedDB unavailable'));
+          if (this._dbPromise) return this._dbPromise;
+          this._dbPromise = new Promise((resolve, reject) => {
+            try {
+              const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+              req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains('drafts')) {
+                  db.createObjectStore('drafts', { keyPath: 'id' });
+                }
+                if (!db.objectStoreNames.contains('photoBlobs')) {
+                  db.createObjectStore('photoBlobs', { keyPath: 'id' });
+                }
+                if (!db.objectStoreNames.contains('templates')) {
+                  db.createObjectStore('templates', { keyPath: 'id' });
+                }
+              };
+              req.onsuccess = () => resolve(req.result);
+              req.onerror = () => {
+                this._dbPromise = null;
+                reject(req.error || new Error('IndexedDB open failed'));
+              };
+            } catch (err) {
+              this._dbPromise = null;
+              reject(err);
+            }
+          });
+          return this._dbPromise;
+        },
+        async saveDraft(state) {
+          const db = await this.openDb();
+          const snapshot = HistoryManager.captureSnapshot(state);
+          const photoMeta = [];
+          const activeIds = new Set();
+          for (const id of state.photoOrder) {
+            const asset = state.photoAssets.get(id);
+            if (!asset || !asset.file) continue;
+            activeIds.add(id);
+            photoMeta.push({
+              id: asset.id,
+              name: asset.name,
+              type: asset.file.type || 'image/jpeg',
+              size: asset.file.size || 0
+            });
+          }
+
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(['drafts', 'photoBlobs'], 'readwrite');
+            const draftsStore = tx.objectStore('drafts');
+            const blobsStore = tx.objectStore('photoBlobs');
+
+            draftsStore.put({
+              id: 'autosave',
+              schemaVersion: PROJECT_SCHEMA_VERSION,
+              appVersion: APP_VERSION,
+              savedAt: new Date().toISOString(),
+              snapshot,
+              photoMeta
+            });
+
+            // 既存の不要Blobを削除し、現行Blobを同期保存
+            const keysReq = blobsStore.getAllKeys();
+            keysReq.onsuccess = () => {
+              const existingKeys = keysReq.result || [];
+              for (const k of existingKeys) {
+                if (!activeIds.has(k)) blobsStore.delete(k);
+              }
+              for (const id of activeIds) {
+                const asset = state.photoAssets.get(id);
+                if (asset && asset.file) {
+                  blobsStore.put({
+                    id: asset.id,
+                    name: asset.name,
+                    type: asset.file.type || 'image/jpeg',
+                    blob: asset.file
+                  });
+                }
+              }
+            };
+
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error || new Error('Draft save failed'));
+          });
+          return { photoCount: photoMeta.length, savedAt: new Date().toISOString() };
+        },
+        async loadDraft() {
+          const db = await this.openDb();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction(['drafts', 'photoBlobs'], 'readonly');
+            const draftReq = tx.objectStore('drafts').get('autosave');
+            const blobsReq = tx.objectStore('photoBlobs').getAll();
+            tx.oncomplete = () => {
+              const draft = draftReq.result || null;
+              if (!draft || !draft.snapshot) {
+                resolve(null);
+                return;
+              }
+              const blobMap = new Map();
+              for (const rec of blobsReq.result || []) {
+                if (rec && rec.id && rec.blob) blobMap.set(rec.id, rec);
+              }
+              resolve({ draft, blobMap });
+            };
+            tx.onerror = () => reject(tx.error || new Error('Draft load failed'));
+          });
+        },
+        async clearDraft() {
+          const db = await this.openDb();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(['drafts', 'photoBlobs'], 'readwrite');
+            tx.objectStore('drafts').delete('autosave');
+            tx.objectStore('photoBlobs').clear();
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error || new Error('Draft clear failed'));
+          });
+        },
+        async listTemplates() {
+          const db = await this.openDb();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction('templates', 'readonly');
+            const req = tx.objectStore('templates').getAll();
+            req.onsuccess = () => {
+              const list = (req.result || []).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+              resolve(list);
+            };
+            req.onerror = () => reject(req.error || new Error('Templates load failed'));
+          });
+        },
+        async saveTemplate(name, state) {
+          const trimmed = String(name || '').trim().slice(0, 40);
+          if (!trimmed) throw new Error('テンプレート名を入力してください。');
+          const db = await this.openDb();
+          const record = {
+            id: `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            schemaVersion: PROJECT_SCHEMA_VERSION,
+            name: trimmed,
+            createdAt: new Date().toISOString(),
+            data: ProjectSerializer.extractTemplatePayload(state)
+          };
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction('templates', 'readwrite');
+            tx.objectStore('templates').put(record);
+            tx.oncomplete = () => resolve(record);
+            tx.onerror = () => reject(tx.error || new Error('Template save failed'));
+          });
+          return record;
+        },
+        async deleteTemplate(id) {
+          const db = await this.openDb();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction('templates', 'readwrite');
+            tx.objectStore('templates').delete(id);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error || new Error('Template delete failed'));
+          });
+        }
+      };
+
+      /* ========================================================================
+       * 12. Store: アプリ状態管理 & 方式切替時の写真保全 (A-1, A-4, BUG-11, v1.6〜v1.8)
        * ======================================================================== */
       const createEmptyAssignments = (count) =>
         Array.from({ length: count }, () => ({
@@ -4059,6 +4539,136 @@
           }
           Object.assign(this.state.layout, patch);
           this.notify(notifyMode);
+        },
+        /** テンプレート適用（既存写真・表紙写真を保全し、1手のUndoとして記録: v1.8） */
+        applyTemplate(rawTemplateData, opts = {}) {
+          const norm = ProjectSerializer.normalizeSettingsData(rawTemplateData);
+          this.recordUndoPoint();
+          this.syncCurrentAssignments();
+
+          if (opts.applyYearStart) {
+            this.state.year = norm.year;
+            this.state.startMonth = norm.startMonth;
+          }
+          this.state.canvas = { ...norm.canvas };
+          this.state.label = {
+            ...norm.label,
+            customWeekdays: [...norm.label.customWeekdays],
+            customMonths: [...norm.label.customMonths]
+          };
+          this.state.layout = { ...norm.layout };
+          const prevCoverPhotoId = this.state.cover.photoId;
+          const prevCoverTransform = { ...this.state.cover.photoTransform };
+          this.state.cover = {
+            ...norm.cover,
+            photoId: prevCoverPhotoId,
+            photoTransform: prevCoverTransform
+          };
+          if (!this.state.cover.enabled && this.state.editingTarget === 'cover') {
+            this.state.editingTarget = 'sheet';
+          }
+
+          const nextMode = norm.mode;
+          if (this.state.mode !== nextMode) {
+            const prevAssignments = this.state.assignmentsByMode[this.state.mode];
+            let nextAssignments = this.state.assignmentsByMode[nextMode];
+            const nextHasPhotos = Array.isArray(nextAssignments) && nextAssignments.some((a) => a.photoId !== null);
+            const prevHasPhotos = Array.isArray(prevAssignments) && prevAssignments.some((a) => a.photoId !== null);
+            if (!nextAssignments || (!nextHasPhotos && prevHasPhotos)) {
+              const nextCount = MODE_SPECS[nextMode].sheetCount;
+              nextAssignments = createEmptyAssignments(nextCount);
+              const carry = Math.min(prevAssignments.length, nextCount);
+              for (let i = 0; i < carry; i++) {
+                nextAssignments[i] = {
+                  photoId: prevAssignments[i].photoId,
+                  photoTransform: { ...prevAssignments[i].photoTransform }
+                };
+              }
+              this.state.assignmentsByMode[nextMode] = nextAssignments;
+            }
+            this.state.mode = nextMode;
+          }
+          const activeAssignments = this.state.assignmentsByMode[this.state.mode] || createEmptyAssignments(MODE_SPECS[this.state.mode].sheetCount);
+          this.state.sheets = buildSheetsForMode(this.state.mode, activeAssignments, this.state.startMonth || 1);
+          this.state.selectedSheetIndex = PhotoTransformMath.clamp(this.state.selectedSheetIndex, 0, Math.max(0, this.state.sheets.length - 1));
+          this.notify('all');
+        },
+        /** 設定JSONインポート適用（対象年・開始月を含み既存写真は保全: v1.8） */
+        applySettingsJson(parsedData) {
+          this.applyTemplate(parsedData, { applyYearStart: true });
+        },
+        /** IndexedDB 下書きからの写真Blob込み完全復元 (v1.8) */
+        async restoreFromDraft(draftRecord, blobMap) {
+          // 既存ObjectURLを安全解放
+          for (const asset of this.state.photoAssets.values()) {
+            try {
+              URL.revokeObjectURL(asset.originalUrl);
+              if (asset.previewUrl !== asset.originalUrl) URL.revokeObjectURL(asset.previewUrl);
+            } catch {}
+          }
+          for (const asset of this._assetArchive.values()) {
+            try {
+              URL.revokeObjectURL(asset.originalUrl);
+              if (asset.previewUrl !== asset.originalUrl) URL.revokeObjectURL(asset.previewUrl);
+            } catch {}
+          }
+          this.state.photoAssets.clear();
+          this._assetArchive.clear();
+          HistoryManager.reset();
+
+          let restoredCount = 0;
+          const metas = Array.isArray(draftRecord.photoMeta) ? draftRecord.photoMeta : [];
+          for (const meta of metas) {
+            const rec = blobMap.get(meta.id);
+            if (!rec || !rec.blob) continue;
+            const fileObj = rec.blob instanceof File
+              ? rec.blob
+              : new File([rec.blob], meta.name || rec.name || 'restored.jpg', { type: meta.type || rec.type || 'image/jpeg' });
+            try {
+              const asset = await ImageLoader.loadPhotoAsset(fileObj, meta.id);
+              this.state.photoAssets.set(asset.id, asset);
+              restoredCount++;
+            } catch {
+              // 破損Blob等は安全にスキップ
+            }
+          }
+
+          // スナップショットを正規化して復元（欠落写真はクリア）
+          const snap = draftRecord.snapshot;
+          const norm = ProjectSerializer.normalizeSettingsData(snap);
+          this.state.year = norm.year;
+          this.state.startMonth = norm.startMonth;
+          this.state.mode = norm.mode;
+          this.state.canvas = norm.canvas;
+          this.state.label = norm.label;
+          this.state.layout = norm.layout;
+
+          const validIds = new Set(this.state.photoAssets.keys());
+          this.state.photoOrder = (snap.photoOrder || []).filter((id) => validIds.has(id));
+          const sanitizeAssign = (arr) => Array.isArray(arr)
+            ? arr.map((item) => ({
+                photoId: item && validIds.has(item.photoId) ? item.photoId : null,
+                photoTransform: item && item.photoTransform ? { ...PhotoTransformMath.defaultTransform(), ...item.photoTransform } : PhotoTransformMath.defaultTransform()
+              }))
+            : null;
+          this.state.assignmentsByMode = {
+            '1m': sanitizeAssign(snap.assignmentsByMode?.['1m']),
+            '2m': sanitizeAssign(snap.assignmentsByMode?.['2m']),
+            '3m': sanitizeAssign(snap.assignmentsByMode?.['3m'])
+          };
+          const activeAssignments = this.state.assignmentsByMode[norm.mode] || createEmptyAssignments(MODE_SPECS[norm.mode].sheetCount);
+          this.state.sheets = buildSheetsForMode(norm.mode, activeAssignments, norm.startMonth);
+          this.state.selectedSheetIndex = PhotoTransformMath.clamp(Number(snap.selectedSheetIndex) || 0, 0, Math.max(0, this.state.sheets.length - 1));
+
+          const covPhotoId = snap.cover && validIds.has(snap.cover.photoId) ? snap.cover.photoId : null;
+          this.state.cover = {
+            ...norm.cover,
+            photoId: covPhotoId,
+            photoTransform: snap.cover?.photoTransform ? { ...PhotoTransformMath.defaultTransform(), ...snap.cover.photoTransform } : PhotoTransformMath.defaultTransform()
+          };
+          this.state.editingTarget = (this.state.cover.enabled && snap.editingTarget === 'cover') ? 'cover' : 'sheet';
+          this.notify('all');
+          return restoredCount;
         },
         addPhotoAssets(assets, autoAssignEmpty = true) {
           if (assets.length > 0) this.recordUndoPoint();
@@ -4715,6 +5325,12 @@
        * 14. UIController: ツールバー・左ペイン・右インスペクタ・モーダル制御
        * ======================================================================== */
       const UIController = {
+        autoSaveSuspended: false,
+        _autoSaveTimer: null,
+        _pendingDraft: null,
+        _lastDraftSavedAt: null,
+        _isSelfTestMode: false,
+
         showToast(msg, type = 'ok') {
           const stack = document.getElementById('toastStack');
           const el = document.createElement('div');
@@ -4865,6 +5481,7 @@
             const tag = document.activeElement?.tagName;
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
             if (document.getElementById('exportModalBackdrop').classList.contains('open')) return;
+            if (document.getElementById('projectModalBackdrop').classList.contains('open')) return;
             const mod = e.ctrlKey || e.metaKey;
             if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
               e.preventDefault();
@@ -4888,9 +5505,61 @@
           document.getElementById('btnCloseExportModal').addEventListener('click', () => this.closeExportModal());
           document.getElementById('btnCloseExportFooter').addEventListener('click', () => this.closeExportModal());
 
+          // v1.8 保存・テンプレート管理モーダル & 復元バナー & 設定JSON読込
+          document.getElementById('btnOpenProjectModal').addEventListener('click', () => this.openProjectModal());
+          document.getElementById('btnCloseProjectModal').addEventListener('click', () => this.closeProjectModal());
+          document.getElementById('btnCloseProjectFooter').addEventListener('click', () => this.closeProjectModal());
+
+          document.getElementById('settingsJsonInput').addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+              const text = await file.text();
+              const parsed = ProjectSerializer.parseSettingsJson(text);
+              Store.applySettingsJson(parsed);
+              this.showToast('設定JSONを読み込んで反映しました', 'ok');
+              if (document.getElementById('projectModalBackdrop').classList.contains('open')) {
+                await this.renderProjectModal();
+              }
+            } catch (err) {
+              this.showToast(err.message || '設定JSONの読み込みに失敗しました', 'error');
+            }
+          });
+
+          document.getElementById('btnRestoreDraft').addEventListener('click', async () => {
+            if (!this._pendingDraft) return;
+            try {
+              const restoredPhotos = await Store.restoreFromDraft(this._pendingDraft.draft, this._pendingDraft.blobMap);
+              this._lastDraftSavedAt = this._pendingDraft.draft.savedAt || null;
+              this._pendingDraft = null;
+              this.autoSaveSuspended = false;
+              document.getElementById('draftRestoreBanner').classList.remove('open');
+              this.setAutosaveStatus(this._lastDraftSavedAt ? `復元済 (${this.formatTimeShort(this._lastDraftSavedAt)})` : '復元済', 'saved');
+              this.showToast(`前回の作業を復元しました（写真 ${restoredPhotos} 枚）`, 'ok');
+            } catch (err) {
+              this.showToast(err.message || '下書きの復元に失敗しました', 'error');
+            }
+          });
+
+          document.getElementById('btnDiscardDraft').addEventListener('click', async () => {
+            this._pendingDraft = null;
+            this.autoSaveSuspended = false;
+            document.getElementById('draftRestoreBanner').classList.remove('open');
+            try {
+              await ProjectStorage.clearDraft();
+            } catch {}
+            this._lastDraftSavedAt = null;
+            this.setAutosaveStatus('自動保存待機中', '');
+            this.showToast('前回の保存データを破棄しました');
+          });
+
           window.addEventListener('resize', () => PreviewRenderer.renderStage(Store.state));
 
           Store.subscribe((state, scope) => {
+            if (scope !== 'inspector') {
+              this.scheduleAutoSave();
+            }
             if (scope === 'photo-transform-live') {
               PreviewRenderer.updatePhotoTransformInPlace(state);
               return;
@@ -4911,6 +5580,275 @@
           });
 
           this.renderAll(Store.state);
+        },
+
+        formatTimeShort(isoStr) {
+          try {
+            const d = new Date(isoStr);
+            if (Number.isNaN(d.getTime())) return '';
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            return `${hh}:${mm}`;
+          } catch {
+            return '';
+          }
+        },
+
+        formatDateTimeShort(isoStr) {
+          try {
+            const d = new Date(isoStr);
+            if (Number.isNaN(d.getTime())) return '';
+            return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+          } catch {
+            return '';
+          }
+        },
+
+        setAutosaveStatus(text, cls = '') {
+          const el = document.getElementById('stageAutosaveStatus');
+          if (!el) return;
+          el.textContent = text;
+          el.className = `autosave-status${cls ? ` ${cls}` : ''}`;
+        },
+
+        async initPersistence() {
+          if (this._isSelfTestMode) {
+            this.autoSaveSuspended = true;
+            this.setAutosaveStatus('テストモード（自動保存停止）', '');
+            return;
+          }
+          if (!ProjectStorage.isAvailable()) {
+            this.autoSaveSuspended = true;
+            this.setAutosaveStatus('ブラウザ保存非対応', '');
+            return;
+          }
+          try {
+            const loaded = await ProjectStorage.loadDraft();
+            if (loaded && loaded.draft) {
+              this._pendingDraft = loaded;
+              this._lastDraftSavedAt = loaded.draft.savedAt || null;
+              // ユーザーが復元/破棄を選ぶまで空状態で既存下書きを上書きしない
+              this.autoSaveSuspended = true;
+              const pCnt = Array.isArray(loaded.draft.photoMeta) ? loaded.draft.photoMeta.length : 0;
+              const when = this.formatDateTimeShort(loaded.draft.savedAt);
+              document.getElementById('draftRestoreText').textContent =
+                `前回の編集内容（${when || '日時不明'} 保存・写真 ${pCnt} 枚）が残っています。`;
+              document.getElementById('draftRestoreBanner').classList.add('open');
+              this.setAutosaveStatus('復元確認待ち', '');
+            } else {
+              this.autoSaveSuspended = false;
+              this.setAutosaveStatus('自動保存待機中', '');
+            }
+          } catch {
+            this.autoSaveSuspended = true;
+            this.setAutosaveStatus('自動保存利用不可', '');
+          }
+        },
+
+        scheduleAutoSave() {
+          if (this._isSelfTestMode || this.autoSaveSuspended || !ProjectStorage.isAvailable()) return;
+          if (this._autoSaveTimer) clearTimeout(this._autoSaveTimer);
+          this.setAutosaveStatus('自動保存待ち...', 'saving');
+          this._autoSaveTimer = setTimeout(async () => {
+            this._autoSaveTimer = null;
+            if (this.autoSaveSuspended) return;
+            try {
+              const res = await ProjectStorage.saveDraft(Store.state);
+              this._lastDraftSavedAt = res.savedAt;
+              this.setAutosaveStatus(`自動保存済 ${this.formatTimeShort(res.savedAt)}`, 'saved');
+            } catch {
+              this.setAutosaveStatus('自動保存失敗', '');
+            }
+          }, 1200);
+        },
+
+        async openProjectModal() {
+          document.getElementById('projectModalBackdrop').classList.add('open');
+          await this.renderProjectModal();
+        },
+
+        closeProjectModal() {
+          document.getElementById('projectModalBackdrop').classList.remove('open');
+        },
+
+        async renderProjectModal() {
+          const body = document.getElementById('projectModalBody');
+          let userTemplates = [];
+          let storageOk = ProjectStorage.isAvailable();
+          if (storageOk) {
+            try {
+              userTemplates = await ProjectStorage.listTemplates();
+            } catch {
+              storageOk = false;
+            }
+          }
+          const savedLabel = this._lastDraftSavedAt
+            ? `最終保存: ${this.formatDateTimeShort(this._lastDraftSavedAt)}`
+            : '保存済み下書きなし';
+
+          body.innerHTML = `
+            <div class="inspector-section">
+              <div class="inspector-section-title">1. 下書き自動保存（ブラウザ内 IndexedDB）</div>
+              <div class="inspector-section-body">
+                <div class="field-hint">${storageOk ? `${escapeHtml(savedLabel)} ・ 編集後 1.2秒で設定と写真データを自動保存します。` : '※現在のブラウザ環境では IndexedDB が利用できません。設定 JSON 書き出しをご利用ください。'}</div>
+                <div class="row-2">
+                  <button type="button" id="btnSaveDraftNow" class="btn btn-primary" ${storageOk ? '' : 'disabled'}>今すぐ下書き保存</button>
+                  <button type="button" id="btnClearDraftNow" class="btn btn-danger" ${storageOk ? '' : 'disabled'}>下書きを削除</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="inspector-section">
+              <div class="inspector-section-title">2. 設定 JSON エクスポート / インポート</div>
+              <div class="inspector-section-body">
+                <div class="field-hint">対象年・開始月・用紙サイズ・表記・レイアウト・表紙設定を軽量な JSON ファイルとして保存・共有できます（写真データは含みません）。</div>
+                <div class="row-2">
+                  <button type="button" id="btnExportSettingsJson" class="btn">設定を JSON 書き出し</button>
+                  <button type="button" id="btnImportSettingsJson" class="btn">設定 JSON を読み込み</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="inspector-section">
+              <div class="inspector-section-title">3. マイテンプレート保存・呼び出し</div>
+              <div class="inspector-section-body">
+                <div style="display:flex;gap:6px;">
+                  <input id="inpNewTemplateName" type="text" class="input input-sm" placeholder="現在の設定に名前を付けて保存（例: 家族用A4）" maxlength="40" />
+                  <button type="button" id="btnSaveMyTemplate" class="btn btn-primary btn-sm" style="flex-shrink:0;" ${storageOk ? '' : 'disabled'}>保存</button>
+                </div>
+                <div class="field-hint" style="margin-top:2px;">保存済みマイテンプレート (${userTemplates.length}件)</div>
+                <div class="template-list" id="myTemplateList">
+                  ${userTemplates.length === 0 ? '<div class="field-hint" style="padding:4px 0;">まだ保存されたマイテンプレートはありません。</div>' : userTemplates.map((tpl) => `
+                    <div class="template-card">
+                      <div class="template-card-meta">
+                        <div class="template-card-title">${escapeHtml(tpl.name)}</div>
+                        <div class="template-card-desc">${escapeHtml(this.formatDateTimeShort(tpl.createdAt))} 保存 ・ ${escapeHtml(MODE_SPECS[tpl.data?.mode]?.label || '')}</div>
+                      </div>
+                      <div class="template-card-actions">
+                        <button type="button" class="btn btn-sm btn-primary" data-apply-user-tpl="${escapeHtml(tpl.id)}">適用</button>
+                        <button type="button" class="btn btn-sm btn-danger" data-del-user-tpl="${escapeHtml(tpl.id)}">削除</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="inspector-section">
+              <div class="inspector-section-title">4. 標準プリセットテンプレート（${BUILTIN_TEMPLATES.length}種同梱）</div>
+              <div class="inspector-section-body">
+                <div class="template-list" id="builtinTemplateList">
+                  ${BUILTIN_TEMPLATES.map((tpl) => `
+                    <div class="template-card">
+                      <div class="template-card-meta">
+                        <div class="template-card-title"><span>${escapeHtml(tpl.name)}</span><span class="badge badge-neutral">標準</span></div>
+                        <div class="template-card-desc">${escapeHtml(tpl.desc)}</div>
+                      </div>
+                      <div class="template-card-actions">
+                        <button type="button" class="btn btn-sm" data-apply-builtin="${escapeHtml(tpl.id)}">適用</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="field-hint">※テンプレートを適用しても、すでに配置した写真データは保持されます（Ctrl+Zで元に戻せます）。</div>
+              </div>
+            </div>
+          `;
+
+          const btnSaveNow = body.querySelector('#btnSaveDraftNow');
+          if (btnSaveNow) {
+            btnSaveNow.addEventListener('click', async () => {
+              try {
+                const res = await ProjectStorage.saveDraft(Store.state);
+                this._lastDraftSavedAt = res.savedAt;
+                this._pendingDraft = null;
+                this.autoSaveSuspended = false;
+                document.getElementById('draftRestoreBanner').classList.remove('open');
+                this.setAutosaveStatus(`自動保存済 ${this.formatTimeShort(res.savedAt)}`, 'saved');
+                this.showToast(`下書きを保存しました（写真 ${res.photoCount} 枚）`, 'ok');
+                await this.renderProjectModal();
+              } catch (err) {
+                this.showToast(err.message || '下書き保存に失敗しました', 'error');
+              }
+            });
+          }
+
+          const btnClear = body.querySelector('#btnClearDraftNow');
+          if (btnClear) {
+            btnClear.addEventListener('click', async () => {
+              try {
+                await ProjectStorage.clearDraft();
+                this._lastDraftSavedAt = null;
+                this._pendingDraft = null;
+                document.getElementById('draftRestoreBanner').classList.remove('open');
+                this.setAutosaveStatus('下書き削除済', '');
+                this.showToast('保存済み下書きを削除しました');
+                await this.renderProjectModal();
+              } catch (err) {
+                this.showToast(err.message || '下書き削除に失敗しました', 'error');
+              }
+            });
+          }
+
+          body.querySelector('#btnExportSettingsJson').addEventListener('click', () => {
+            const jsonText = ProjectSerializer.exportSettingsJson(Store.state);
+            const periodTag = Exporters.getPeriodFileTag(Store.state);
+            Exporters.triggerDownload(
+              new Blob([jsonText], { type: 'application/json;charset=utf-8' }),
+              `CalenderFramer_settings_${periodTag}.json`
+            );
+            this.showToast('設定JSONを書き出しました', 'ok');
+          });
+
+          body.querySelector('#btnImportSettingsJson').addEventListener('click', () => {
+            document.getElementById('settingsJsonInput').click();
+          });
+
+          const btnSaveTpl = body.querySelector('#btnSaveMyTemplate');
+          if (btnSaveTpl) {
+            btnSaveTpl.addEventListener('click', async () => {
+              const nameInp = body.querySelector('#inpNewTemplateName');
+              try {
+                const rec = await ProjectStorage.saveTemplate(nameInp.value, Store.state);
+                this.showToast(`テンプレート「${rec.name}」を保存しました`, 'ok');
+                await this.renderProjectModal();
+              } catch (err) {
+                this.showToast(err.message || 'テンプレート保存に失敗しました', 'error');
+              }
+            });
+          }
+
+          body.querySelectorAll('button[data-apply-user-tpl]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const found = userTemplates.find((t) => t.id === btn.dataset.applyUserTpl);
+              if (!found) return;
+              Store.applyTemplate(found.data);
+              this.closeProjectModal();
+              this.showToast(`マイテンプレート「${found.name}」を適用しました`, 'ok');
+            });
+          });
+
+          body.querySelectorAll('button[data-del-user-tpl]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              try {
+                await ProjectStorage.deleteTemplate(btn.dataset.delUserTpl);
+                this.showToast('マイテンプレートを削除しました');
+                await this.renderProjectModal();
+              } catch (err) {
+                this.showToast(err.message || '削除に失敗しました', 'error');
+              }
+            });
+          });
+
+          body.querySelectorAll('button[data-apply-builtin]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const found = BUILTIN_TEMPLATES.find((t) => t.id === btn.dataset.applyBuiltin);
+              if (!found) return;
+              Store.applyTemplate(found.data);
+              this.closeProjectModal();
+              this.showToast(`標準テンプレート「${found.name}」を適用しました`, 'ok');
+            });
+          });
         },
 
         bindFileDrop(el, onDropHandler) {
@@ -6157,7 +7095,8 @@
           assert('Units A4 300dpi height', Units.mmToPx(297, 300) === 3508);
           assert('Units mmToPt A4 width', Math.abs(Units.mmToPt(210) - 595.27559) < 0.01);
           assert('escapeHtml sanitizes tags & quotes', escapeHtml('<b>"A"&\'</b>') === '&lt;b&gt;&quot;A&quot;&amp;&#39;&lt;/b&gt;');
-          assert('APP_VERSION is 1.7', APP_VERSION === '1.7');
+          assert('APP_VERSION is 1.8', APP_VERSION === '1.8');
+          assert('PROJECT_SCHEMA_VERSION is 1', PROJECT_SCHEMA_VERSION === 1);
           assert('Default startMonth is 1 & cover disabled', Store.state.startMonth === 1 && Store.state.cover.enabled === false && Store.state.editingTarget === 'sheet');
           assert('Default view printGuides is false & safeMargin 3mm', Store.state.view.showPrintGuides === false && Store.state.view.safeMarginMm === 3 && Store.state.canvas.bleedMm === 0);
           assert('Default showHolidays is true', Store.state.label.showHolidays === true);
@@ -6755,6 +7694,86 @@
             HistoryManager.reset();
           }
 
+          // 12. v1.8 設定JSON入出力・前方/後方互換スキーマ・標準テンプレートテスト
+          {
+            // 設定JSONラウンドトリップ (photoId 非混入)
+            Store.state.year = 2028;
+            Store.state.startMonth = 4;
+            Store.state.canvas.presetId = 'postcard';
+            Store.state.canvas.widthMm = 100;
+            Store.state.canvas.heightMm = 148;
+            Store.state.label.monthFormat = 'ja-traditional';
+            Store.state.label.headerFontScale = 1.2;
+            const exportedJson = ProjectSerializer.exportSettingsJson(Store.state);
+            assert('Exported settings JSON excludes photoAssets/photoId', !exportedJson.includes('"photoId"') && !exportedJson.includes('"photoAssets"') && exportedJson.includes('"schemaVersion": 1'));
+            const parsedSettings = ProjectSerializer.parseSettingsJson(exportedJson);
+            assert('Parsed settings JSON round-trips year/startMonth/canvas/label', parsedSettings.year === 2028 && parsedSettings.startMonth === 4 && parsedSettings.canvas.widthMm === 100 && parsedSettings.label.monthFormat === 'ja-traditional' && parsedSettings.label.headerFontScale === 1.2);
+
+            // 不正JSON拒否
+            let threwBadJson = false;
+            try { ProjectSerializer.parseSettingsJson('{not-json'); } catch { threwBadJson = true; }
+            assert('parseSettingsJson rejects invalid JSON', threwBadJson);
+            let threwOtherApp = false;
+            try { ProjectSerializer.parseSettingsJson('{"app":"OtherApp","canvas":{}}'); } catch { threwOtherApp = true; }
+            assert('parseSettingsJson rejects foreign app JSON', threwOtherApp);
+
+            // 後方互換 (旧 fontScale) & 境界クランプ & 未知将来フィールド耐性 (v1.9 photoSlots/filters)
+            const migrated = ProjectSerializer.normalizeSettingsData({
+              year: 2027,
+              startMonth: 99,
+              canvas: { widthMm: 5, heightMm: 5000, dpi: 999 },
+              label: { fontScale: 1.25 },
+              photoSlots: [{ slotId: 'future-1' }],
+              filters: { brightness: 1.1 }
+            });
+            assert('normalizeSettingsData clamps bounds & migrates legacy fontScale',
+              migrated.startMonth === 12 &&
+              migrated.canvas.widthMm === MIN_MM &&
+              migrated.canvas.heightMm === MAX_MM &&
+              migrated.canvas.dpi === 300 &&
+              migrated.label.headerFontScale === 1.25 &&
+              migrated.label.weekdayFontScale === 1.25 &&
+              migrated.label.dayFontScale === 1.25
+            );
+
+            // BUILTIN_TEMPLATES 4種検証＆適用＋既存写真保全＋Undo復元
+            assert('BUILTIN_TEMPLATES has 4 presets', BUILTIN_TEMPLATES.length === 4);
+            HistoryManager.reset();
+            const keepMock = { id: '__tpl_keep', name: 'keep.jpg', naturalWidth: 2400, naturalHeight: 1600, originalUrl: 'blob:keep', previewUrl: 'blob:keep' };
+            Store.state.mode = '1m';
+            Store.state.assignmentsByMode = { '1m': createEmptyAssignments(12), '2m': null, '3m': null };
+            Store.state.sheets = buildSheetsForMode('1m', Store.state.assignmentsByMode['1m'], 1);
+            Store.state.photoAssets.clear();
+            Store.state.photoOrder = [];
+            Store.addPhotoAssets([keepMock], false);
+            Store.assignPhotoToSheet(0, '__tpl_keep');
+            Store.assignPhotoToCover('__tpl_keep');
+
+            const waTpl = BUILTIN_TEMPLATES.find((t) => t.id === 'builtin-postcard-wa');
+            Store.applyTemplate(waTpl.data);
+            assert('Applying builtin-postcard-wa updates canvas/label and keeps photos',
+              Store.state.canvas.widthMm === 100 &&
+              Store.state.canvas.heightMm === 148 &&
+              Store.state.label.monthFormat === 'ja-traditional' &&
+              Store.state.label.fontStyle === 'mincho' &&
+              Store.state.sheets[0].photoId === '__tpl_keep' &&
+              Store.state.cover.photoId === '__tpl_keep'
+            );
+
+            const darkTpl = BUILTIN_TEMPLATES.find((t) => t.id === 'builtin-gallery-dark');
+            Store.applyTemplate(darkTpl.data);
+            assert('Applying builtin-gallery-dark sets A3 landscape, dark bg, cover enabled',
+              Store.state.canvas.widthMm === 420 &&
+              Store.state.canvas.heightMm === 297 &&
+              Store.state.canvas.backgroundColor === '#0F172A' &&
+              Store.state.cover.enabled === true &&
+              Store.state.cover.photoId === '__tpl_keep'
+            );
+
+            assert('Undo reverts template apply in 1 step', Store.undo() === true && Store.state.canvas.widthMm === 100 && Store.state.label.monthFormat === 'ja-traditional');
+            HistoryManager.reset();
+          }
+
           return { total: results.length, passed: results.length, results };
         } finally {
           HistoryManager.reset();
@@ -6790,6 +7809,9 @@
         CanvasRenderer,
         QualityChecker,
         HistoryManager,
+        ProjectSerializer,
+        ProjectStorage,
+        BUILTIN_TEMPLATES,
         Store,
         Exporters,
         runSelfTests
@@ -6801,7 +7823,9 @@
       document.addEventListener('DOMContentLoaded', () => {
         let selfTestRes = null;
         let selfTestErr = null;
-        if (new URLSearchParams(window.location.search).get('selftest') === '1') {
+        const isSelfTest = new URLSearchParams(window.location.search).get('selftest') === '1';
+        UIController._isSelfTestMode = isSelfTest;
+        if (isSelfTest) {
           try {
             selfTestRes = runSelfTests();
           } catch (err) {
@@ -6809,6 +7833,7 @@
           }
         }
         UIController.init();
+        UIController.initPersistence();
         if (selfTestRes) {
           document.body.dataset.selftestStatus = `PASS:${selfTestRes.passed}/${selfTestRes.total}`;
           UIController.showToast(`セルフテスト全件合格 (${selfTestRes.passed}/${selfTestRes.total})`, 'ok');
